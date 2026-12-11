@@ -5,12 +5,18 @@
 #
 #   scripts/build.sh            build + package into dist/
 #
-# Needs: git, docker, curl, make, gcc, patch. The first run builds the toolchain image, which takes
+# Needs: git, docker, curl, make, gcc, patch, python3. The first run builds the toolchain image, which takes
 # a long time (it compiles a full buildroot); later runs reuse it.
 
 set -e
 
 MINUI_TAG="${MINUI_TAG:-v20251127-1}"
+# Easier Saving (https://github.com/ProClifo/NextUI-Easier-Saving) also
+# replaces minarch, and only one minarch can be in place, so Time Control's
+# minarch includes Easier Saving's changes too. They follow Easier Saving's
+# settings file; without it they are off and minarch behaves like stock.
+ES_REPO="${ES_REPO:-https://github.com/ProClifo/NextUI-Easier-Saving.git}"
+ES_REF="${ES_REF:-627793e712f5d0f6368ad2fcc61e440182f7fb6e}"
 TOOLCHAIN_REF="${TOOLCHAIN_REF:-1e7d5c7079f6df8b723aa4543f4dff6bff330632}"
 IMAGE="trimuismart-toolchain"
 PLATFORM="trimuismart"
@@ -20,14 +26,24 @@ BUILD="$ROOT/build"
 DIST="$ROOT/dist"
 mkdir -p "$BUILD" "$DIST"
 
-# 1. MinUI source at the release Time Control was written against, with the
-#    minarch patch and the tool sources dropped into its workspace.
+# 1. MinUI source at the release Time Control was written against, with
+#    Easier Saving's patch, then Time Control's changes, and the tool sources
+#    dropped into its workspace.
 if [ ! -d "$BUILD/MinUI" ]; then
 	git clone --depth 1 --branch "$MINUI_TAG" https://github.com/shauninman/MinUI.git "$BUILD/MinUI"
 fi
+if [ ! -d "$BUILD/EasierSaving" ]; then
+	git init -q "$BUILD/EasierSaving"
+	git -C "$BUILD/EasierSaving" remote add origin "$ES_REPO"
+fi
+git -C "$BUILD/EasierSaving" fetch -q --depth 1 origin "$ES_REF"
+git -C "$BUILD/EasierSaving" checkout -q -f FETCH_HEAD
+
 cd "$BUILD/MinUI"
 git checkout -q -- .
-git apply "$ROOT/patches/minarch-timecontrol.patch"
+git apply --whitespace=nowarn "$BUILD/EasierSaving/patches/minui.patch"
+cp "$BUILD/EasierSaving/src/common/easiersaving.h" workspace/all/common/
+python3 "$ROOT/patches/apply-timecontrol.py" .
 cp "$ROOT/src/common/"timecontrol* workspace/all/minarch/
 mkdir -p workspace/all/timecontrol
 cp "$ROOT/src/tool/timecontrol_tool.c" "$ROOT/src/tool/makefile" workspace/all/timecontrol/

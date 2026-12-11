@@ -1,12 +1,12 @@
 #!/bin/sh
-# Run at boot from MinUI's auto.sh (and by install.sh). Puts the Time
-# Control build of minarch (the emulator frontend every game runs in) in
-# place of the stock one.
+# Run at boot from MinUI's auto.sh (and by install.sh when the tool opens).
+# Bind-mounts the Time Control build of minarch (the emulator frontend every
+# game runs in) over the system one. Nothing in .system is changed.
 #
-# The stock file is copied to .userdata/trimuismart/timecontrol/ first, so
-# it can be restored (see the README). A bind mount would avoid touching
-# .system, but the TrimUI Smart's exFAT driver accepts a file bind mount
-# without redirecting the file, so the file is copied instead.
+# Easier Saving bind-mounts its own minarch at boot too, from a block at the
+# top of auto.sh, so it runs first. Time Control's minarch includes Easier
+# Saving's changes, so it can be mounted on top and both keep working.
+# Easier Saving's launcher (minui.elf) is left alone.
 #
 # What it does is logged to .userdata/trimuismart/logs/timecontrol-boot.txt
 
@@ -14,7 +14,7 @@ PAK_DIR="$(cd "$(dirname "$0")" && pwd)"
 TARGET="$SYSTEM_PATH/bin/minarch.elf"
 PATCHED="$PAK_DIR/minarch.elf"
 TC_DIR="$USERDATA_PATH/timecontrol"
-STOCK="$TC_DIR/minarch.elf.stock"
+STOCK="$TC_DIR/minarch.elf.stock" # MinUI's own minarch, to notice MinUI updates
 LOG="${LOGS_PATH:-/tmp}/timecontrol-boot.txt"
 
 same() {
@@ -25,6 +25,14 @@ same() {
 	fi
 }
 
+is_mounted() {
+	grep -q " $TARGET " /proc/mounts
+}
+
+is_timecontrol() {
+	grep -q "Time for a break" "$1"
+}
+
 {
 	echo "--- $(date) boot.sh"
 
@@ -33,42 +41,49 @@ same() {
 		exit 0
 	fi
 
-	# Undo the bind mount earlier versions used.
+	if same "$PATCHED" "$TARGET"; then
+		echo "active (already mounted)"
+		exit 0
+	fi
+
+	# Look at the file underneath: take off any Time Control mount, and also
+	# Easier Saving's (Time Control's minarch includes its changes).
 	tries=0
-	while grep -q " $TARGET " /proc/mounts && [ $tries -lt 5 ]; do
-		umount "$TARGET" && echo "removed old bind mount"
+	while is_mounted && [ $tries -lt 10 ]; do
+		umount "$TARGET" || break
 		tries=$((tries + 1))
 	done
-
-	if same "$PATCHED" "$TARGET"; then
-		echo "active"
-		exit 0
-	fi
+	[ $tries -gt 0 ] && echo "unmounted $tries minarch mount(s)"
 
 	mkdir -p "$TC_DIR"
-	# An earlier Time Control build is replaced like the stock file.
-	is_timecontrol=0
-	grep -q "Time for a break" "$TARGET" && is_timecontrol=1
-	if [ $is_timecontrol = 0 ] && [ -f "$STOCK" ] && ! same "$STOCK" "$TARGET"; then
-		# minarch changed since the backup was made: MinUI was updated. The
-		# Time Control build is made from one MinUI release and may not
-		# work with another, so leave MinUI's own minarch in place.
-		echo "NOT ACTIVE: $TARGET is neither the Time Control build nor the"
-		echo "stock file it replaced; MinUI was probably updated. Install the"
-		echo "Time Control build for this MinUI release, or delete $STOCK"
-		echo "to use this one anyway."
+
+	# The previous Time Control version copied its minarch over the system
+	# one. Put MinUI's original back.
+	if is_timecontrol "$TARGET"; then
+		if [ -f "$STOCK" ] && ! is_timecontrol "$STOCK"; then
+			cp "$STOCK" "$TARGET.tmp" && mv -f "$TARGET.tmp" "$TARGET" && sync
+			echo "restored MinUI's minarch from $STOCK"
+		else
+			echo "system minarch is an old Time Control copy and there is no backup"
+			echo "of MinUI's to restore; reinstall MinUI to get it back"
+		fi
+	fi
+
+	# The Time Control build is made from one MinUI release. If the system
+	# minarch changed since it was first seen, MinUI was updated: leave it.
+	if [ ! -f "$STOCK" ] && ! is_timecontrol "$TARGET"; then
+		cp "$TARGET" "$STOCK"
+	fi
+	if [ -f "$STOCK" ] && ! is_timecontrol "$TARGET" && ! same "$STOCK" "$TARGET"; then
+		echo "NOT ACTIVE: $TARGET changed since Time Control was installed;"
+		echo "MinUI was probably updated. Install the Time Control build for"
+		echo "this MinUI release, then delete $STOCK."
 		exit 0
 	fi
 
-	[ -f "$STOCK" ] || [ $is_timecontrol = 1 ] || cp "$TARGET" "$STOCK"
-	cp "$PATCHED" "$TARGET.tmp" && mv -f "$TARGET.tmp" "$TARGET"
-	sync
-
-	if same "$PATCHED" "$TARGET"; then
-		echo "active: copied the Time Control build to $TARGET"
+	if mount -o bind "$PATCHED" "$TARGET" && same "$PATCHED" "$TARGET"; then
+		echo "active: mounted $PATCHED"
 	else
-		echo "NOT ACTIVE: could not copy to $TARGET"
-		rm -f "$TARGET.tmp"
+		echo "NOT ACTIVE: could not mount $PATCHED over $TARGET"
 	fi
-	ls -l "$PATCHED" "$TARGET" "$STOCK"
 } >> "$LOG" 2>&1

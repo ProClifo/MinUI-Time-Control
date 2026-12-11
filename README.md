@@ -99,13 +99,12 @@ Even in simple mode:
 ## How it works
 
 Every MinUI game runs in `minarch`, MinUI's emulator frontend. Time Control
-ships a build of minarch with [a small patch](patches/minarch-timecontrol.patch)
+ships a build of minarch with [its changes](patches/apply-timecontrol.py)
 that counts play time, draws the countdown and ends the game when a limit is
 reached. At boot, MinUI runs `.userdata/trimuismart/auto.sh`; Time Control
-adds one line there that copies its minarch over
-`.system/trimuismart/bin/minarch.elf`, after saving the original to
-`.userdata/trimuismart/timecontrol/minarch.elf.stock`. What it did is
-logged to `.userdata/trimuismart/logs/timecontrol-boot.txt`.
+adds one line there that bind-mounts its minarch over
+`.system/trimuismart/bin/minarch.elf`. Nothing in `.system` is changed.
+What it did is logged to `.userdata/trimuismart/logs/timecontrol-boot.txt`.
 
 Files on the SD card:
 
@@ -113,31 +112,43 @@ Files on the SD card:
 |---|---|
 | `.userdata/trimuismart/timecontrol/config.txt` | The three limits (minutes, 0 = off) |
 | `.userdata/trimuismart/timecontrol/state.txt` | Today's play time, current session, break end |
-| `.userdata/trimuismart/timecontrol/minarch.elf.stock` | MinUI's original minarch |
+| `.userdata/trimuismart/timecontrol/minarch.elf.stock` | A copy of MinUI's minarch, to notice MinUI updates |
 | `.userdata/trimuismart/auto.sh` | The boot line, marked `# Time Control` |
+
+### With Easier Saving
+
+[Easier Saving](https://github.com/ProClifo/NextUI-Easier-Saving) replaces
+minarch too, and only one minarch can be in place. So Time Control's minarch
+also includes Easier Saving's minarch changes (built from a fixed Easier
+Saving commit, see `ES_REF` in `scripts/build.sh`). They follow Easier
+Saving's settings, so Save & Quit and its other in-game options keep
+working; without Easier Saving installed they are off. At boot Easier
+Saving mounts its minarch first, then Time Control mounts its own on top.
+Easier Saving's launcher (`minui.elf`, for Always Resume) is left alone.
+
+- **After changing Easier Saving's settings, restart the device** (or open
+  Time Control once). Closing the Easier Saving tool puts its own minarch
+  back, which turns the limits off until then.
+- After updating Easier Saving, its newest in-game changes only reach Time
+  Control's minarch once Time Control is rebuilt with the new `ES_REF`.
 
 ### Uninstalling
 
-On a computer:
-
-1. Copy `.userdata/trimuismart/timecontrol/minarch.elf.stock` to
-   `.system/trimuismart/bin/minarch.elf`, replacing it (or reinstall MinUI).
-2. Delete the line ending in `# Time Control` from
-   `.userdata/trimuismart/auto.sh` (or the whole file if that was its only
-   line).
-3. Delete `Tools/trimuismart/Time Control.pak` and the
-   `.userdata/trimuismart/timecontrol` folder.
+Delete the line ending in `# Time Control` from
+`.userdata/trimuismart/auto.sh` (or the whole file if that was its only
+line), delete `Tools/trimuismart/Time Control.pak` and the
+`.userdata/trimuismart/timecontrol` folder, and restart.
 
 ### Updating MinUI
 
-The patched minarch is built from one MinUI release. Updating MinUI puts
-its own minarch back; Time Control notices that the file is neither its
-build nor the original it saved, and leaves MinUI's in place, so the limits
-stop working (the tool says **Not active**) rather than games breaking.
-Install the Time Control build made for the new release, then delete
-`.userdata/trimuismart/timecontrol/minarch.elf.stock` so the new original
-is saved. To build for a newer release, run the build with
-`MINUI_TAG=<release tag>` (the patch may need updating).
+The patched minarch is built from one MinUI release. Time Control keeps a
+copy of MinUI's minarch; if the system minarch no longer matches it (MinUI
+was updated), Time Control leaves MinUI's in place, so the limits stop
+working (the tool says **Not active**) rather than games breaking. Install
+the Time Control build made for the new release, then delete
+`.userdata/trimuismart/timecontrol/minarch.elf.stock`. To build for a newer
+release, run the build with `MINUI_TAG=<release tag>` (the changes may need
+updating).
 
 ## Building
 
@@ -163,6 +174,6 @@ make test
 |---|---|
 | `src/common/timecontrol.[ch]` | Play-time accounting shared by minarch and the tool |
 | `src/tool/` | The Time Control settings tool |
-| `patches/minarch-timecontrol.patch` | The minarch changes |
+| `patches/apply-timecontrol.py` | Applies the minarch changes to a MinUI checkout |
 | `pak/Time Control.pak/` | Pak scripts (launch, install, boot) |
 | `tests/` | Unit tests |
