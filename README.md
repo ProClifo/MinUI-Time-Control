@@ -102,8 +102,10 @@ Every MinUI game runs in `minarch`, MinUI's emulator frontend. Time Control
 ships a build of minarch with [a small patch](patches/minarch-timecontrol.patch)
 that counts play time, draws the countdown and ends the game when a limit is
 reached. At boot, MinUI runs `.userdata/trimuismart/auto.sh`; Time Control
-adds one line there that bind-mounts its minarch over the stock one. Nothing
-in `.system` is modified.
+adds one line there that copies its minarch over
+`.system/trimuismart/bin/minarch.elf`, after saving the original to
+`.userdata/trimuismart/timecontrol/minarch.elf.stock`. What it did is
+logged to `.userdata/trimuismart/logs/timecontrol-boot.txt`.
 
 Files on the SD card:
 
@@ -111,19 +113,30 @@ Files on the SD card:
 |---|---|
 | `.userdata/trimuismart/timecontrol/config.txt` | The three limits (minutes, 0 = off) |
 | `.userdata/trimuismart/timecontrol/state.txt` | Today's play time, current session, break end |
+| `.userdata/trimuismart/timecontrol/minarch.elf.stock` | MinUI's original minarch |
 | `.userdata/trimuismart/auto.sh` | The boot line, marked `# Time Control` |
 
 ### Uninstalling
 
-Delete the line ending in `# Time Control` from
-`.userdata/trimuismart/auto.sh` (or the whole file if that was its only
-line), delete `Tools/trimuismart/Time Control.pak`, and restart.
+On a computer:
+
+1. Copy `.userdata/trimuismart/timecontrol/minarch.elf.stock` to
+   `.system/trimuismart/bin/minarch.elf`, replacing it (or reinstall MinUI).
+2. Delete the line ending in `# Time Control` from
+   `.userdata/trimuismart/auto.sh` (or the whole file if that was its only
+   line).
+3. Delete `Tools/trimuismart/Time Control.pak` and the
+   `.userdata/trimuismart/timecontrol` folder.
 
 ### Updating MinUI
 
-The patched minarch is built from one MinUI release. After updating MinUI,
-install the Time Control build made for that release, or games may fail to
-start. To build for a newer release, run the build with
+The patched minarch is built from one MinUI release. Updating MinUI puts
+its own minarch back; Time Control notices that the file is neither its
+build nor the original it saved, and leaves MinUI's in place, so the limits
+stop working (the tool says **Not active**) rather than games breaking.
+Install the Time Control build made for the new release, then delete
+`.userdata/trimuismart/timecontrol/minarch.elf.stock` so the new original
+is saved. To build for a newer release, run the build with
 `MINUI_TAG=<release tag>` (the patch may need updating).
 
 ## Building

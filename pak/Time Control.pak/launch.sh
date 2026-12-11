@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 # Active only if the system minarch really is the Time Control build.
 if command -v cmp > /dev/null 2>&1; then
 	cmp -s ./minarch.elf "$SYSTEM_PATH/bin/minarch.elf" || export TC_INACTIVE=1
-elif ! grep -q " $SYSTEM_PATH/bin/minarch.elf " /proc/mounts; then
+elif [ "$(md5sum < ./minarch.elf)" != "$(md5sum < "$SYSTEM_PATH/bin/minarch.elf")" ]; then
 	export TC_INACTIVE=1
 fi
 
