@@ -170,6 +170,29 @@ static void test_clock_moved_back(void) {
 	CHECK(left <= 5 * 60);
 }
 
+static void test_date_moved_back_keeps_daily(void) {
+	TC_Config c; TC_defaultConfig(&c);
+	time_t now = noon(1);
+	TC_State s; TC_resetState(&s, now);
+	s.day_played = 100 * 60; // used up today
+	int left;
+
+	// clock restored to the previous day after a hard power-off
+	now = noon(0);
+	TC_update(&s, &c, now);
+	CHECK(TC_check(&s, &c, now, &left) == TC_BLOCK_DAILY);
+
+	// ...and crossing that midnight again doesn't give a second allowance
+	now = noon(1);
+	TC_update(&s, &c, now);
+	CHECK(TC_check(&s, &c, now, &left) == TC_BLOCK_DAILY);
+
+	// the real next day does
+	now = noon(2);
+	TC_update(&s, &c, now);
+	CHECK(TC_check(&s, &c, now, &left) == TC_OK);
+}
+
 static void test_files(void) {
 	char dir[] = "/tmp/tc_test_XXXXXX";
 	CHECK(mkdtemp(dir) != NULL);
@@ -228,6 +251,7 @@ int main(void) {
 	test_no_limits();
 	test_session_limit_without_rest();
 	test_clock_moved_back();
+	test_date_moved_back_keeps_daily();
 	test_files();
 	test_format();
 	if (failures) { printf("%d check(s) failed\n", failures); return 1; }

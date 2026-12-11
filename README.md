@@ -66,13 +66,35 @@ The status line at the top of the tool shows today's play time
   with **Tools → Clock** (a new date starts a new day), or use
   **Reset today** in Time Control each day.
 - For the same reason, breaks only count down while the device is on.
-- This is a parental-control aid, not a lock. Anyone with access to the
-  SD card or to the Files and Clock tools can get around it (for example by
-  moving the clock forward or deleting files). To make that harder, remove
-  `Tools/trimuismart/Files.pak` and `Tools/trimuismart/Clock.pak` from the
-  card and set a parent code.
+- Turn on **simple mode** (below) to stop Time Control being worked around
+  on the device.
 - Deleting the settings file brings back the defaults (20 / 5 / 100), not
   "unlimited".
+
+## Locking it down with simple mode
+
+MinUI's simple mode hides the whole Tools folder, so Files, Clock and
+Time Control itself can't be opened on the device, and simple mode can only
+be turned off from a computer. With simple mode on, nothing on the device
+can change the limits, the clock or the saved play time.
+
+1. Set the limits in **Tools → Time Control** and check that the status
+   line shows today's play time (not **Not active**).
+2. Turn the device off, put the SD card in a computer, and create an empty
+   file named `enable-simple-mode` (no extension) in `.userdata/shared/`.
+
+To change the limits later, delete that file on a computer, change them in
+the tool, then create the file again. You can also edit
+`.userdata/trimuismart/timecontrol/config.txt` on the computer directly.
+
+Even in simple mode:
+
+- Anyone who can take the SD card out and edit it on a computer can change
+  anything.
+- Switching the device off mid-game loses at most the last 5 seconds of
+  play time (it is saved every 5 seconds).
+- Leave the `Roms/Paks (PAK)` folder empty: anything put there runs like a
+  tool, even in simple mode.
 
 ## How it works
 

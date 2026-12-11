@@ -1,6 +1,6 @@
 diff -ru a/workspace/all/minarch/makefile b/workspace/all/minarch/makefile
 --- a/workspace/all/minarch/makefile	2026-12-11 20:37:28.900132715 +0000
-+++ b/workspace/all/minarch/makefile	2026-12-11 20:43:16.171496042 +0000
++++ b/workspace/all/minarch/makefile	2026-12-11 20:45:59.435074807 +0000
 @@ -21,7 +21,7 @@
  
  TARGET = minarch
@@ -12,7 +12,7 @@ diff -ru a/workspace/all/minarch/makefile b/workspace/all/minarch/makefile
  CFLAGS   = $(ARCH) -fomit-frame-pointer
 diff -ru a/workspace/all/minarch/minarch.c b/workspace/all/minarch/minarch.c
 --- a/workspace/all/minarch/minarch.c	2026-12-11 20:37:28.899960973 +0000
-+++ b/workspace/all/minarch/minarch.c	2026-12-11 20:43:16.167364340 +0000
++++ b/workspace/all/minarch/minarch.c	2026-12-11 20:45:59.431075359 +0000
 @@ -18,6 +18,7 @@
  #include "api.h"
  #include "utils.h"
@@ -283,7 +283,7 @@ diff -ru a/workspace/all/minarch/minarch.c b/workspace/all/minarch/minarch.c
 +		TC_timeUp(status);
 +		return;
 +	}
-+	if (tc_unsaved >= 15) TC_save();
++	if (tc_unsaved >= 5) TC_save(); // a hard power-off loses at most this much
 +	TC_updateOverlay(now);
 +}
 +

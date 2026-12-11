@@ -152,9 +152,12 @@ int TC_saveState(const char* dir, const TC_State* state) {
 void TC_update(TC_State* state, const TC_Config* config, time_t now) {
 	char today[16];
 	TC_dayKey(now, today, sizeof(today));
-	if (strcmp(today, state->day)) {
+	if (strcmp(today, state->day) > 0) {
 		// New day: the daily allowance starts over. A break in progress
-		// still has to be finished.
+		// still has to be finished. Only a date later than the stored one
+		// counts: the TrimUI Smart restores its clock at boot from a time
+		// saved earlier, so after a hard power-off just past midnight the
+		// date can go back a day, and that must not give a fresh allowance.
 		strcpy(state->day, today);
 		state->day_played = 0;
 	}
