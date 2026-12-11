@@ -1,0 +1,133 @@
+# Time Control for MinUI
+
+Play-time limits for [MinUI](https://github.com/shauninman/MinUI) on the
+**TrimUI Smart** (MinUI platform `trimuismart`).
+
+| Limit | Default | What it does |
+|---|---|---|
+| **Play time** | 20 min | How long you can play in one go. When it runs out, the game is saved and closed and a break starts. |
+| **Break time** | 5 min | How long the break lasts. Games won't start until it is over. |
+| **Daily time** | 100 min | Total play per day. When it is used up, games won't start until the next day. |
+
+All three can be changed (or turned **Off**) in the **Time Control** tool.
+
+When less than **5 minutes** of play are left (whichever limit ends first),
+a countdown appears in the **top-right corner of the game**. It turns yellow
+in the last minute.
+
+## Installing
+
+1. Use MinUI **v20251127-1** (the release this build is made from: see
+   [Updating MinUI](#updating-minui)).
+2. Unzip `TimeControl-trimuismart-minui-v20251127-1.zip` onto the root of
+   the SD card. It adds `Tools/trimuismart/Time Control.pak`.
+3. On the device, open **Tools → Time Control** once. That activates it,
+   and from then on it is active after every boot.
+
+The status line at the top of the tool shows today's play time
+(`Today 35/100 min`) and any break still running. If it says
+**Not active**, restart the device and open the tool again.
+
+## Using the tool
+
+| Button | Action |
+|---|---|
+| Up / Down | Choose a row |
+| Left / Right | Change the value |
+| A | Change the value (wraps to Off), set the parent code, or reset today |
+| X | Turn the parent code off (on the Parent code row) |
+| B | Back (changes are saved as you make them) |
+
+- **Parent code**: a sequence of 4 buttons (D-pad, A, B, X, Y, L, R).
+  Once set, the tool asks for it before showing the settings. MENU cancels
+  entering a code.
+- **Reset today**: clears today's play time and ends a running break.
+
+## What happens while playing
+
+- Time counts only while a game is actually running: not in the in-game
+  menu, not while the device sleeps, not in the MinUI menus.
+- A pause at least as long as the break time counts as the break, so the
+  next game starts a fresh session.
+- When a limit is reached the game is saved the same way as MinUI's
+  **Save & Quit** (in-game save data plus a save state in the current slot),
+  a message explains why, and you return to MinUI. Press **X** on the game
+  later to resume where it stopped.
+- Starting a game during a break shows a countdown; when it reaches zero
+  you can press A to play. When the daily time is used up the game will not
+  start.
+
+## Things to know
+
+- **The TrimUI Smart has no battery-backed clock.** MinUI saves the time
+  when the device turns off and restores it at boot, so the clock does not
+  move while the device is off. The daily time therefore resets when the
+  device's date changes, which may not happen overnight. Either set the date
+  with **Tools → Clock** (a new date starts a new day), or use
+  **Reset today** in Time Control each day.
+- For the same reason, breaks only count down while the device is on.
+- This is a parental-control aid, not a lock. Anyone with access to the
+  SD card or to the Files and Clock tools can get around it (for example by
+  moving the clock forward or deleting files). To make that harder, remove
+  `Tools/trimuismart/Files.pak` and `Tools/trimuismart/Clock.pak` from the
+  card and set a parent code.
+- Deleting the settings file brings back the defaults (20 / 5 / 100), not
+  "unlimited".
+
+## How it works
+
+Every MinUI game runs in `minarch`, MinUI's emulator frontend. Time Control
+ships a build of minarch with [a small patch](patches/minarch-timecontrol.patch)
+that counts play time, draws the countdown and ends the game when a limit is
+reached. At boot, MinUI runs `.userdata/trimuismart/auto.sh`; Time Control
+adds one line there that bind-mounts its minarch over the stock one. Nothing
+in `.system` is modified.
+
+Files on the SD card:
+
+| Path | Contents |
+|---|---|
+| `.userdata/trimuismart/timecontrol/config.txt` | The three limits (minutes, 0 = off) and the parent code |
+| `.userdata/trimuismart/timecontrol/state.txt` | Today's play time, current session, break end |
+| `.userdata/trimuismart/auto.sh` | The boot line, marked `# Time Control` |
+
+### Uninstalling
+
+Delete the line ending in `# Time Control` from
+`.userdata/trimuismart/auto.sh` (or the whole file if that was its only
+line), delete `Tools/trimuismart/Time Control.pak`, and restart.
+
+### Updating MinUI
+
+The patched minarch is built from one MinUI release. After updating MinUI,
+install the Time Control build made for that release, or games may fail to
+start. To build for a newer release, run the build with
+`MINUI_TAG=<release tag>` (the patch may need updating).
+
+## Building
+
+The device build uses MinUI's own Docker toolchain:
+
+```bash
+scripts/build.sh
+```
+
+The zip is written to `dist/`. The first run builds the toolchain image,
+which compiles a full buildroot and takes a long time. Every push to GitHub
+also builds the zip in GitHub Actions (see the run's **Artifacts**).
+
+The time-tracking logic has desktop unit tests:
+
+```bash
+make test
+```
+
+### Layout
+
+| Path | |
+|---|---|
+| `src/common/timecontrol.[ch]` | Play-time accounting shared by minarch and the tool |
+| `src/tool/` | The Time Control settings tool |
+| `patches/minarch-timecontrol.patch` | The minarch changes |
+| `pak/Time Control.pak/` | Pak scripts (launch, install, boot) |
+| `tests/` | Unit tests |

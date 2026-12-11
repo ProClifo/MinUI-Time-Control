@@ -1,0 +1,46 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make test
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      TOOLCHAIN_REF: 1e7d5c7079f6df8b723aa4543f4dff6bff330632
+    steps:
+      - uses: actions/checkout@v4
+
+      # Building the toolchain image compiles a whole buildroot, so keep it.
+      - name: Restore toolchain image
+        id: toolchain
+        uses: actions/cache@v4
+        with:
+          path: toolchain-image.tar.zst
+          key: trimuismart-toolchain-${{ env.TOOLCHAIN_REF }}
+
+      - name: Load toolchain image
+        if: steps.toolchain.outputs.cache-hit == 'true'
+        run: zstd -dc toolchain-image.tar.zst | docker load
+
+      - name: Build
+        run: scripts/build.sh
+
+      - name: Save toolchain image
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        run: docker save trimuismart-toolchain | zstd -T0 -3 -o toolchain-image.tar.zst
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TimeControl-trimuismart
+          path: dist/*.zip
