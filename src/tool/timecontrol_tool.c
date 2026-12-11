@@ -4,8 +4,10 @@
 //   Play time   minutes of consecutive play before a break
 //   Break time  minutes the break lasts
 //   Daily time  minutes of play per day
-// plus a "reset today" action. Access control is MinUI's simple mode,
-// which hides the Tools folder.
+// plus a "reset today" action, and the saving options from Easier Saving
+// (https://github.com/ProClifo/NextUI-Easier-Saving), whose changes are
+// built into the same minarch and minui. Access control is MinUI's simple
+// mode, which hides the Tools folder.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,6 +21,7 @@
 #include "api.h"
 #include "utils.h"
 #include "timecontrol.h"
+#include "easiersaving.h"
 
 #define COUNT(a) (int)(sizeof(a) / sizeof((a)[0]))
 
@@ -31,8 +34,36 @@ enum {
 	ROW_REST,
 	ROW_DAILY,
 	ROW_RESET,
+	// Easier Saving options, stored in its own settings file
+	ROW_HIDE_SAVE_LOAD,
+	ROW_SAVE_AND_QUIT,
+	ROW_QUICKSAVE_TO_SLOT,
+	ROW_ALWAYS_RESUME,
+	ROW_MENU_RESET,
+	ROW_LOW_BATTERY_SAVE,
+	ROW_SAVE_INTERVAL,
 	ROW_COUNT,
 };
+
+#define VISIBLE_ROWS (MAIN_ROW_COUNT - 1) // the top row is the status line
+
+static const struct {
+	char* label;
+	char* help; // shown in the status line while selected
+	int opt;
+} es_rows[] = {
+	[ROW_HIDE_SAVE_LOAD]    = { "Hide Save & Load",      "No Save and Load in the in-game menu",   ES_HIDE_SAVE_LOAD },
+	[ROW_SAVE_AND_QUIT]     = { "Save & Quit",           "Quit saves to the current slot first",   ES_SAVE_AND_QUIT },
+	[ROW_QUICKSAVE_TO_SLOT] = { "Quicksave to Slot",     "Sleep/power-off save goes to the slot",  ES_QUICKSAVE_TO_SLOT },
+	[ROW_ALWAYS_RESUME]     = { "Always Resume",         "A resumes games that have a save",       ES_ALWAYS_RESUME },
+	[ROW_MENU_RESET]        = { "Reset in In-Game Menu", "Adds Reset to the in-game menu",         ES_MENU_RESET },
+	[ROW_LOW_BATTERY_SAVE]  = { "Low Battery Save",      "Saves at 10% and 5% battery",            ES_LOW_BATTERY_SAVE },
+	[ROW_SAVE_INTERVAL]     = { "Save Interval",         "Saves to the current slot this often",   ES_SAVE_INTERVAL },
+};
+
+static int isEasierSavingRow(int row) {
+	return row >= ROW_HIDE_SAVE_LOAD && row < ROW_COUNT;
+}
 
 static SDL_Surface* screen;
 static char tc_dir[256];
@@ -151,6 +182,14 @@ static void rowText(int row, char** label, char* value, int size) {
 		case ROW_REST:  *label = "Break time";  formatMinutes(config.rest_time, value, size); break;
 		case ROW_DAILY: *label = "Daily time";  formatMinutes(config.daily_limit, value, size); break;
 		case ROW_RESET: *label = "Reset today"; break;
+		default:
+			if (isEasierSavingRow(row)) {
+				int opt = es_rows[row].opt;
+				*label = es_rows[row].label;
+				if (opt == ES_SAVE_INTERVAL) snprintf(value, size, "%s", ES_save_interval_labels[ES_get(opt)]);
+				else snprintf(value, size, "%s", ES_get(opt) ? "On" : "Off");
+			}
+			break;
 	}
 }
 
@@ -165,6 +204,16 @@ static int* rowValue(int row) {
 
 // dir: -1 / +1 step through the row's values; 0 = step up, wrapping to Off
 static void changeValue(int row, int dir) {
+	if (isEasierSavingRow(row)) {
+		int opt = es_rows[row].opt;
+		int max = ES_max(opt);
+		int next = ES_get(opt) + (dir ? dir : 1);
+		if (dir) next = next < 0 ? 0 : next > max ? max : next; // left/right stop at the ends
+		else if (next > max) next = 0; // A wraps
+		ES_set(opt, next);
+		ES_save();
+		return;
+	}
 	int* value = rowValue(row);
 	if (!value) return;
 	const int* list;
@@ -194,7 +243,10 @@ int main(int argc, char* argv[]) {
 
 	int inactive = getenv("TC_INACTIVE") != NULL;
 
+	ES_load();
+
 	int selected = 0;
+	int top = 0; // first visible row
 	int dirty = 1;
 	int show_setting = 0;
 	int quit = 0;
@@ -207,10 +259,12 @@ int main(int argc, char* argv[]) {
 
 		if (PAD_justRepeated(BTN_UP)) {
 			selected = (selected + ROW_COUNT - 1) % ROW_COUNT;
+			status_at = 0;
 			dirty = 1;
 		}
 		else if (PAD_justRepeated(BTN_DOWN)) {
 			selected = (selected + 1) % ROW_COUNT;
+			status_at = 0;
 			dirty = 1;
 		}
 		else if (PAD_justRepeated(BTN_LEFT)) {
@@ -237,6 +291,7 @@ int main(int argc, char* argv[]) {
 		if (!status_at || SDL_GetTicks() - status_at >= 1000) {
 			char next[96];
 			if (inactive) snprintf(next, sizeof(next), "Not active - see README");
+			else if (isEasierSavingRow(selected)) snprintf(next, sizeof(next), "%s", es_rows[selected].help);
 			else statusText(next, sizeof(next));
 			if (strcmp(next, status)) {
 				strcpy(status, next);
@@ -244,6 +299,10 @@ int main(int argc, char* argv[]) {
 			}
 			status_at = SDL_GetTicks();
 		}
+
+		// keep the selected row on screen
+		if (selected < top) top = selected;
+		if (selected >= top + VISIBLE_ROWS) top = selected - VISIBLE_ROWS + 1;
 
 		if (dirty) {
 			GFX_clear(screen);
@@ -255,13 +314,13 @@ int main(int argc, char* argv[]) {
 				SCALE1(PADDING + BUTTON_PADDING), SCALE1(PADDING + 8), 0);
 
 			int width = screen->w - SCALE1(PADDING * 2);
-			for (int row = 0; row < ROW_COUNT; row++) {
+			for (int row = top; row < ROW_COUNT && row < top + VISIBLE_ROWS; row++) {
 				char* label;
 				char value[32];
 				rowText(row, &label, value, sizeof(value));
 
 				int x = SCALE1(PADDING);
-				int y = SCALE1(PADDING + (row + 1) * PILL_SIZE);
+				int y = SCALE1(PADDING + (row - top + 1) * PILL_SIZE);
 				SDL_Color label_color = COLOR_WHITE;
 				SDL_Color value_color = COLOR_LIGHT_TEXT;
 				if (row == selected) {
@@ -272,7 +331,7 @@ int main(int argc, char* argv[]) {
 				blitText(font.large, label, label_color, x + SCALE1(BUTTON_PADDING), y + SCALE1(4), 0);
 				if (value[0]) {
 					char shown[40];
-					int is_value = row <= ROW_DAILY;
+					int is_value = row != ROW_RESET;
 					snprintf(shown, sizeof(shown), (row == selected && is_value) ? "< %s >" : "%s", value);
 					blitText(font.large, shown, value_color, x + width - SCALE1(BUTTON_PADDING), y + SCALE1(4), 1);
 				}
@@ -280,7 +339,9 @@ int main(int argc, char* argv[]) {
 
 			if (show_setting) GFX_blitHardwareHints(screen, show_setting);
 
-			char* action = selected == ROW_RESET ? "RESET" : "CHANGE";
+			char* action = selected == ROW_RESET ? "RESET"
+				: isEasierSavingRow(selected) && es_rows[selected].opt != ES_SAVE_INTERVAL ? "TOGGLE"
+				: "CHANGE";
 			GFX_blitButtonGroup((char*[]){ "B", "BACK", "A", action, NULL }, 1, screen, 1);
 
 			GFX_flip(screen);
