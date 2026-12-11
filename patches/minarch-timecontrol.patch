@@ -1,6 +1,6 @@
 diff -ru a/workspace/all/minarch/makefile b/workspace/all/minarch/makefile
 --- a/workspace/all/minarch/makefile	2026-12-11 20:37:28.900132715 +0000
-+++ b/workspace/all/minarch/makefile	2026-12-11 20:51:55.786611616 +0000
++++ b/workspace/all/minarch/makefile	2026-12-11 21:18:31.125648484 +0000
 @@ -21,7 +21,7 @@
  
  TARGET = minarch
@@ -12,7 +12,7 @@ diff -ru a/workspace/all/minarch/makefile b/workspace/all/minarch/makefile
  CFLAGS   = $(ARCH) -fomit-frame-pointer
 diff -ru a/workspace/all/minarch/minarch.c b/workspace/all/minarch/minarch.c
 --- a/workspace/all/minarch/minarch.c	2026-12-11 20:37:28.899960973 +0000
-+++ b/workspace/all/minarch/minarch.c	2026-12-11 20:51:55.782533758 +0000
++++ b/workspace/all/minarch/minarch.c	2026-12-11 21:18:31.122567282 +0000
 @@ -18,6 +18,7 @@
  #include "api.h"
  #include "utils.h"
@@ -98,7 +98,7 @@ diff -ru a/workspace/all/minarch/minarch.c b/workspace/all/minarch/minarch.c
  	}
  	renderer.dst = screen->pixels;
  	// LOG_info("video_refresh_callback: %ix%i@%i %ix%i@%i\n",width,height,pitch,screen->w,screen->h,screen->pitch);
-@@ -4665,6 +4719,244 @@
+@@ -4665,6 +4719,247 @@
  	pthread_exit(NULL);
  }
  
@@ -130,7 +130,7 @@ diff -ru a/workspace/all/minarch/minarch.c b/workspace/all/minarch/minarch.c
 +		tc_save_busy = 1;
 +		pthread_mutex_unlock(&tc_save_mx);
 +		
-+		TC_saveState(tc_dir, &copy);
++		if (!TC_saveState(tc_dir, &copy)) LOG_info("Time Control: could not save %s/%s\n", tc_dir, TC_STATE_FILE);
 +		
 +		pthread_mutex_lock(&tc_save_mx);
 +		tc_save_busy = 0;
@@ -168,7 +168,7 @@ diff -ru a/workspace/all/minarch/minarch.c b/workspace/all/minarch/minarch.c
 +		while (tc_save_pending || tc_save_busy) pthread_cond_wait(&tc_save_cv, &tc_save_mx);
 +		pthread_mutex_unlock(&tc_save_mx);
 +	}
-+	TC_saveState(tc_dir, &tc_state);
++	if (!TC_saveState(tc_dir, &tc_state)) LOG_info("Time Control: could not save %s/%s\n", tc_dir, TC_STATE_FILE);
 +}
 +
 +static void TC_updateOverlay(time_t now) {
@@ -212,6 +212,9 @@ diff -ru a/workspace/all/minarch/minarch.c b/workspace/all/minarch/minarch.c
 +	
 +	int seconds;
 +	int status = TC_check(&tc_state, &tc_config, now, &seconds);
++	LOG_info("Time Control: active (play %i min, break %i min, daily %i min; today %i s, session %i s; status %i, %i s)\n",
++		tc_config.play_limit, tc_config.rest_time, tc_config.daily_limit,
++		tc_state.day_played, tc_state.session_played, status, seconds);
 +	if (status==TC_OK) {
 +		TC_saveNow();
 +		TC_updateOverlay(now);
@@ -343,7 +346,7 @@ diff -ru a/workspace/all/minarch/minarch.c b/workspace/all/minarch/minarch.c
  int main(int argc , char* argv[]) {
  	LOG_info("MinArch\n");
  
-@@ -4695,6 +4987,15 @@
+@@ -4695,6 +4990,15 @@
  	if (!HAS_POWER_BUTTON) PWR_disableSleep();
  	MSG_init();
  	
@@ -359,7 +362,7 @@ diff -ru a/workspace/all/minarch/minarch.c b/workspace/all/minarch/minarch.c
  	// Overrides_init();
  	
  	Core_open(core_path, tag_name);
-@@ -4768,7 +5069,9 @@
+@@ -4768,7 +5072,9 @@
  			pthread_mutex_unlock(&core_mx);
  		}
  		
@@ -369,7 +372,7 @@ diff -ru a/workspace/all/minarch/minarch.c b/workspace/all/minarch/minarch.c
  		
  		if (toggle_thread) {
  			toggle_thread = 0;
-@@ -4802,6 +5105,7 @@
+@@ -4802,6 +5108,7 @@
  		hdmimon();
  	}
  	
