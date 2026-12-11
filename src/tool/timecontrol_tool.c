@@ -18,6 +18,7 @@
 #include "api.h"
 #include "utils.h"
 #include "timecontrol.h"
+#include "timecontrol_ui.h"
 
 #define COUNT(a) (int)(sizeof(a) / sizeof((a)[0]))
 
@@ -110,51 +111,8 @@ static int confirm(char* msg, char* action) {
 	return result;
 }
 
-// Reads a code of TC_PIN_LENGTH button presses. Returns 0 if cancelled
-// with MENU.
 static int enterCode(char* title, char* out) {
-	static const struct { int btn; char letter; } keys[] = {
-		{ BTN_UP, 'U' }, { BTN_DOWN, 'D' }, { BTN_LEFT, 'L' }, { BTN_RIGHT, 'R' },
-		{ BTN_A, 'A' }, { BTN_B, 'B' }, { BTN_X, 'X' }, { BTN_Y, 'Y' },
-		{ BTN_L1, 'l' }, { BTN_R1, 'r' },
-	};
-	int len = 0;
-	int dirty = 1;
-	out[0] = '\0';
-	PAD_reset();
-	while (len < TC_PIN_LENGTH) {
-		GFX_startFrame();
-		PAD_poll();
-		if (PAD_justPressed(BTN_MENU)) { PAD_reset(); return 0; }
-		for (int i = 0; i < COUNT(keys); i++) {
-			if (PAD_justPressed(keys[i].btn)) {
-				out[len++] = keys[i].letter;
-				out[len] = '\0';
-				dirty = 1;
-				break;
-			}
-		}
-		PWR_update(&dirty, NULL, NULL, NULL);
-		if (dirty) {
-			char msg[256];
-			char dots[TC_PIN_LENGTH * 2 + 1];
-			for (int i = 0; i < TC_PIN_LENGTH; i++) {
-				dots[i * 2] = i < len ? '*' : '_';
-				dots[i * 2 + 1] = i + 1 < TC_PIN_LENGTH ? ' ' : '\0';
-			}
-			snprintf(msg, sizeof(msg), "%s\n \n%s", title, dots);
-			GFX_clear(screen);
-			GFX_blitMessage(font.large, msg, screen, &(SDL_Rect){ 0, 0, screen->w, screen->h - SCALE1(PADDING + PILL_SIZE + PADDING) });
-			GFX_blitButtonGroup((char*[]){ "MENU", "CANCEL", NULL }, 0, screen, 0);
-			GFX_flip(screen);
-			dirty = 0;
-		}
-		else GFX_sync();
-	}
-	// show the last dot before moving on
-	SDL_Delay(200);
-	PAD_reset();
-	return 1;
+	return TC_enterCode(screen, title, out);
 }
 
 static void chooseCode(void) {
@@ -168,14 +126,15 @@ static void chooseCode(void) {
 	}
 	strcpy(config.pin, first);
 	TC_saveConfig(tc_dir, &config);
-	showMessage("Parent code set.\n \nIt will be asked for\nwhen opening Time Control.", "OKAY", 0);
+	showMessage("Parent code set.\n \nIt is asked for when opening\nTime Control, and SELECT on the\nbreak or end-of-day screen\nuses it to start a new day.", "OKAY", 0);
 }
 
 static void resetToday(void) {
 	if (!confirm("Reset today's play time\nand end any break?", "RESET")) return;
 	time_t now = time(NULL);
 	TC_State state;
-	TC_resetState(&state, now);
+	TC_loadState(tc_dir, &state, now);
+	TC_startNewDay(&state, now);
 	TC_saveState(tc_dir, &state);
 	showMessage("Today's play time was reset.", NULL, 1500);
 }
@@ -257,9 +216,13 @@ int main(int argc, char* argv[]) {
 	int allowed = 1;
 
 	if (config.pin[0]) {
-		char code[TC_PIN_LENGTH + 1];
-		allowed = enterCode("Enter the parent code", code) && !strcmp(code, config.pin);
-		if (!allowed && code[0]) showMessage("Wrong code.", NULL, 1500);
+		time_t now = time(NULL);
+		TC_State state;
+		char why[128];
+		TC_loadState(tc_dir, &state, now);
+		allowed = TC_checkParentCode(screen, &config, &state, why, sizeof(why));
+		TC_saveState(tc_dir, &state); // keeps the lock after a wrong code
+		if (!allowed && why[0]) showMessage(why, NULL, 2000);
 	}
 
 	int selected = 0;

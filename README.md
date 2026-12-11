@@ -39,8 +39,9 @@ The status line at the top of the tool shows today's play time
 | B | Back (changes are saved as you make them) |
 
 - **Parent code**: a sequence of 4 buttons (D-pad, A, B, X, Y, L, R).
-  Once set, the tool asks for it before showing the settings. MENU cancels
-  entering a code.
+  Once set, the tool asks for it before showing the settings, and it can
+  start a new day from the game (see below). MENU cancels entering a code.
+  After a wrong code, the code can't be tried again for 30 seconds.
 - **Reset today**: clears today's play time and ends a running break.
 
 ## What happens while playing
@@ -56,15 +57,19 @@ The status line at the top of the tool shows today's play time
 - Starting a game during a break shows a countdown; when it reaches zero
   you can press A to play. When the daily time is used up the game will not
   start.
+- On those screens, if a parent code is set, a parent can press **SELECT**
+  and enter the code to **start a new day**: today's play time starts over,
+  any break ends, and the game starts. This works in simple mode too.
 
 ## Things to know
 
 - **The TrimUI Smart has no battery-backed clock.** MinUI saves the time
   when the device turns off and restores it at boot, so the clock does not
   move while the device is off. The daily time therefore resets when the
-  device's date changes, which may not happen overnight. Either set the date
-  with **Tools → Clock** (a new date starts a new day), or use
-  **Reset today** in Time Control each day.
+  device's date changes, which may not happen overnight. To start the next
+  day, a parent enters the parent code with **SELECT** when a game says
+  "That's all for today" (or uses **Reset today** in the tool, or sets the
+  date with **Tools → Clock** when not in simple mode).
 - For the same reason, breaks only count down while the device is on.
 - Turn on **simple mode** (below) to stop Time Control being worked around
   on the device.
@@ -92,7 +97,10 @@ Even in simple mode:
 - Anyone who can take the SD card out and edit it on a computer can change
   anything.
 - Switching the device off mid-game loses at most the last 5 seconds of
-  play time (it is saved every 5 seconds).
+  play time (it is saved every 5 seconds, in the background so the game
+  never waits for the SD card).
+- Set a parent code: without one, the daily time can only be reset from a
+  computer while simple mode is on.
 - Leave the `Roms/Paks (PAK)` folder empty: anything put there runs like a
   tool, even in simple mode.
 
@@ -149,6 +157,7 @@ make test
 | Path | |
 |---|---|
 | `src/common/timecontrol.[ch]` | Play-time accounting shared by minarch and the tool |
+| `src/common/timecontrol_ui.h` | Parent code screen shared by minarch and the tool |
 | `src/tool/` | The Time Control settings tool |
 | `patches/minarch-timecontrol.patch` | The minarch changes |
 | `pak/Time Control.pak/` | Pak scripts (launch, install, boot) |

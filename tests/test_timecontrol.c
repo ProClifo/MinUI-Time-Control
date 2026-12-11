@@ -193,6 +193,30 @@ static void test_date_moved_back_keeps_daily(void) {
 	CHECK(TC_check(&s, &c, now, &left) == TC_OK);
 }
 
+static void test_start_new_day(void) {
+	TC_Config c; TC_defaultConfig(&c);
+	time_t now = noon(0);
+	TC_State s; TC_resetState(&s, now);
+	int left, reason;
+	s.day_played = 90 * 60;
+	play(&s, &c, &now, 3600, &reason); // uses up the day
+	CHECK(reason == TC_BLOCK_DAILY);
+	s.code_locked_until = now + 10;
+
+	TC_startNewDay(&s, now);
+	TC_update(&s, &c, now);
+	CHECK(TC_check(&s, &c, now, &left) == TC_OK);
+	CHECK(left == 20 * 60);
+	CHECK(s.code_locked_until == now + 10); // the code lock is kept
+
+	// also ends a break
+	play(&s, &c, &now, 3600, &reason);
+	CHECK(reason == TC_BLOCK_REST);
+	TC_startNewDay(&s, now);
+	TC_update(&s, &c, now);
+	CHECK(TC_check(&s, &c, now, &left) == TC_OK);
+}
+
 static void test_files(void) {
 	char dir[] = "/tmp/tc_test_XXXXXX";
 	CHECK(mkdtemp(dir) != NULL);
@@ -211,12 +235,14 @@ static void test_files(void) {
 
 	TC_State s; TC_resetState(&s, now);
 	s.day_played = 123; s.session_played = 45; s.last_play = now; s.rest_until = now + 300;
+	s.code_locked_until = now + 30;
 	CHECK(TC_saveState(dir, &s));
 	TC_State t;
 	CHECK(TC_loadState(dir, &t, now) == 1);
 	CHECK(!strcmp(t.day, s.day));
 	CHECK(t.day_played == 123 && t.session_played == 45);
 	CHECK(t.last_play == now && t.rest_until == now + 300);
+	CHECK(t.code_locked_until == now + 30);
 
 	// damaged values fall back to safe ones
 	char path[256];
@@ -252,6 +278,7 @@ int main(void) {
 	test_session_limit_without_rest();
 	test_clock_moved_back();
 	test_date_moved_back_keeps_daily();
+	test_start_new_day();
 	test_files();
 	test_format();
 	if (failures) { printf("%d check(s) failed\n", failures); return 1; }

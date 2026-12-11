@@ -36,6 +36,7 @@ typedef struct {
 	int session_played; // seconds played in the current session
 	long last_play;     // wall clock of the last counted second
 	long rest_until;    // wall clock when the current break ends, 0 = none
+	long code_locked_until; // wall clock until which the parent code can't be tried
 } TC_State;
 
 enum {
@@ -67,6 +68,11 @@ int TC_check(const TC_State* state, const TC_Config* config, time_t now, int* se
 // Count `seconds` of play. Returns TC_OK, or the TC_BLOCK_* reason if a
 // limit was reached (a reached session limit starts the break).
 int TC_addPlay(TC_State* state, const TC_Config* config, int seconds, time_t now);
+
+// Parent override: today's play time starts over and any break ends.
+// (The TrimUI Smart's clock stops while it is off, so the date may not
+// change overnight; this is how a parent starts the next day.)
+void TC_startNewDay(TC_State* state, time_t now);
 
 // "YYYY-MM-DD" for `now` in local time.
 void TC_dayKey(time_t now, char* out, int size);

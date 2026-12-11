@@ -126,6 +126,7 @@ static void stateKey(const char* key, const char* value, void* ctx) {
 	else if (!strcmp(key, "session_played")) state->session_played = atoi(value);
 	else if (!strcmp(key, "last_play")) state->last_play = atol(value);
 	else if (!strcmp(key, "rest_until")) state->rest_until = atol(value);
+	else if (!strcmp(key, "code_locked_until")) state->code_locked_until = atol(value);
 }
 
 int TC_loadState(const char* dir, TC_State* state, time_t now) {
@@ -143,10 +144,18 @@ int TC_saveState(const char* dir, const TC_State* state) {
 	char text[256];
 	joinPath(path, sizeof(path), dir, TC_STATE_FILE);
 	snprintf(text, sizeof(text),
-		"day=%s\nday_played=%d\nsession_played=%d\nlast_play=%ld\nrest_until=%ld\n",
+		"day=%s\nday_played=%d\nsession_played=%d\nlast_play=%ld\nrest_until=%ld\ncode_locked_until=%ld\n",
 		state->day, state->day_played, state->session_played,
-		state->last_play, state->rest_until);
+		state->last_play, state->rest_until, state->code_locked_until);
 	return writeFileAtomic(path, text);
+}
+
+void TC_startNewDay(TC_State* state, time_t now) {
+	TC_dayKey(now, state->day, sizeof(state->day));
+	state->day_played = 0;
+	state->session_played = 0;
+	state->last_play = 0;
+	state->rest_until = 0;
 }
 
 void TC_update(TC_State* state, const TC_Config* config, time_t now) {

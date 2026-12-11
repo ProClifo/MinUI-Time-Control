@@ -28,10 +28,10 @@ fi
 cd "$BUILD/MinUI"
 git checkout -q -- .
 git apply "$ROOT/patches/minarch-timecontrol.patch"
-cp "$ROOT/src/common/timecontrol.c" "$ROOT/src/common/timecontrol.h" workspace/all/minarch/
+cp "$ROOT/src/common/"timecontrol* workspace/all/minarch/
 mkdir -p workspace/all/timecontrol
-cp "$ROOT/src/tool/timecontrol_tool.c" "$ROOT/src/tool/makefile" \
-   "$ROOT/src/common/timecontrol.c" "$ROOT/src/common/timecontrol.h" workspace/all/timecontrol/
+cp "$ROOT/src/tool/timecontrol_tool.c" "$ROOT/src/tool/makefile" workspace/all/timecontrol/
+cp "$ROOT/src/common/"timecontrol* workspace/all/timecontrol/
 echo "$MINUI_TAG+tc" > workspace/hash.txt
 
 # 2. Toolchain image (MinUI's union-trimuismart-toolchain)
