@@ -34,14 +34,9 @@ The status line at the top of the tool shows today's play time
 |---|---|
 | Up / Down | Choose a row |
 | Left / Right | Change the value |
-| A | Change the value (wraps to Off), set the parent code, or reset today |
-| X | Turn the parent code off (on the Parent code row) |
+| A | Change the value (wraps to Off), or reset today |
 | B | Back (changes are saved as you make them) |
 
-- **Parent code**: a sequence of 4 buttons (D-pad, A, B, X, Y, L, R).
-  Once set, the tool asks for it before showing the settings, and it can
-  start a new day from the game (see below). MENU cancels entering a code.
-  After a wrong code, the code can't be tried again for 30 seconds.
 - **Reset today**: clears today's play time and ends a running break.
 
 ## What happens while playing
@@ -57,9 +52,6 @@ The status line at the top of the tool shows today's play time
 - Starting a game during a break shows a countdown; when it reaches zero
   you can press A to play. When the daily time is used up the game will not
   start.
-- On those screens, if a parent code is set, a parent can press **SELECT**
-  and enter the code to **start a new day**: today's play time starts over,
-  any break ends, and the game starts. This works in simple mode too.
 
 ## Things to know
 
@@ -67,9 +59,9 @@ The status line at the top of the tool shows today's play time
   when the device turns off and restores it at boot, so the clock does not
   move while the device is off. The daily time therefore resets when the
   device's date changes, which may not happen overnight. To start the next
-  day, a parent enters the parent code with **SELECT** when a game says
-  "That's all for today" (or uses **Reset today** in the tool, or sets the
-  date with **Tools → Clock** when not in simple mode).
+  day, use **Reset today** in the tool, or set the date with
+  **Tools → Clock**. In simple mode, where Tools is hidden, delete
+  `.userdata/trimuismart/timecontrol/state.txt` on a computer instead.
 - For the same reason, breaks only count down while the device is on.
 - Turn on **simple mode** (below) to stop Time Control being worked around
   on the device.
@@ -88,9 +80,11 @@ can change the limits, the clock or the saved play time.
 2. Turn the device off, put the SD card in a computer, and create an empty
    file named `enable-simple-mode` (no extension) in `.userdata/shared/`.
 
-To change the limits later, delete that file on a computer, change them in
-the tool, then create the file again. You can also edit
-`.userdata/trimuismart/timecontrol/config.txt` on the computer directly.
+To change the limits later, either edit
+`.userdata/trimuismart/timecontrol/config.txt` on a computer (minutes,
+`0` = off), or delete `enable-simple-mode`, change them in the tool, and
+create the file again. To start a new day, delete
+`.userdata/trimuismart/timecontrol/state.txt` on a computer.
 
 Even in simple mode:
 
@@ -99,8 +93,6 @@ Even in simple mode:
 - Switching the device off mid-game loses at most the last 5 seconds of
   play time (it is saved every 5 seconds, in the background so the game
   never waits for the SD card).
-- Set a parent code: without one, the daily time can only be reset from a
-  computer while simple mode is on.
 - Leave the `Roms/Paks (PAK)` folder empty: anything put there runs like a
   tool, even in simple mode.
 
@@ -117,7 +109,7 @@ Files on the SD card:
 
 | Path | Contents |
 |---|---|
-| `.userdata/trimuismart/timecontrol/config.txt` | The three limits (minutes, 0 = off) and the parent code |
+| `.userdata/trimuismart/timecontrol/config.txt` | The three limits (minutes, 0 = off) |
 | `.userdata/trimuismart/timecontrol/state.txt` | Today's play time, current session, break end |
 | `.userdata/trimuismart/auto.sh` | The boot line, marked `# Time Control` |
 
@@ -157,7 +149,6 @@ make test
 | Path | |
 |---|---|
 | `src/common/timecontrol.[ch]` | Play-time accounting shared by minarch and the tool |
-| `src/common/timecontrol_ui.h` | Parent code screen shared by minarch and the tool |
 | `src/tool/` | The Time Control settings tool |
 | `patches/minarch-timecontrol.patch` | The minarch changes |
 | `pak/Time Control.pak/` | Pak scripts (launch, install, boot) |

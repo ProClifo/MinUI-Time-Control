@@ -32,7 +32,6 @@ void TC_defaultConfig(TC_Config* config) {
 	config->play_limit = TC_DEFAULT_PLAY_LIMIT;
 	config->rest_time = TC_DEFAULT_REST_TIME;
 	config->daily_limit = TC_DEFAULT_DAILY_LIMIT;
-	config->pin[0] = '\0';
 }
 
 void TC_resetState(TC_State* state, time_t now) {
@@ -79,23 +78,11 @@ static int readKeyValues(const char* path, TC_KeyValueFn fn, void* ctx) {
 	return 1;
 }
 
-static int validPin(const char* pin) {
-	if (strlen(pin) != TC_PIN_LENGTH) return 0;
-	for (const char* c = pin; *c; c++) {
-		if (!strchr("UDLRABXYlr", *c)) return 0;
-	}
-	return 1;
-}
-
 static void configKey(const char* key, const char* value, void* ctx) {
 	TC_Config* config = ctx;
 	if (!strcmp(key, "play_limit")) config->play_limit = clampMinutes(atoi(value));
 	else if (!strcmp(key, "rest_time")) config->rest_time = clampMinutes(atoi(value));
 	else if (!strcmp(key, "daily_limit")) config->daily_limit = clampMinutes(atoi(value));
-	else if (!strcmp(key, "pin") && validPin(value)) {
-		strncpy(config->pin, value, TC_PIN_LENGTH);
-		config->pin[TC_PIN_LENGTH] = '\0';
-	}
 }
 
 int TC_loadConfig(const char* dir, TC_Config* config) {
@@ -111,8 +98,8 @@ int TC_saveConfig(const char* dir, const TC_Config* config) {
 	joinPath(path, sizeof(path), dir, TC_CONFIG_FILE);
 	snprintf(text, sizeof(text),
 		"# Time Control settings (minutes, 0 = no limit)\n"
-		"play_limit=%d\nrest_time=%d\ndaily_limit=%d\npin=%s\n",
-		config->play_limit, config->rest_time, config->daily_limit, config->pin);
+		"play_limit=%d\nrest_time=%d\ndaily_limit=%d\n",
+		config->play_limit, config->rest_time, config->daily_limit);
 	return writeFileAtomic(path, text);
 }
 
@@ -126,7 +113,6 @@ static void stateKey(const char* key, const char* value, void* ctx) {
 	else if (!strcmp(key, "session_played")) state->session_played = atoi(value);
 	else if (!strcmp(key, "last_play")) state->last_play = atol(value);
 	else if (!strcmp(key, "rest_until")) state->rest_until = atol(value);
-	else if (!strcmp(key, "code_locked_until")) state->code_locked_until = atol(value);
 }
 
 int TC_loadState(const char* dir, TC_State* state, time_t now) {
@@ -144,9 +130,9 @@ int TC_saveState(const char* dir, const TC_State* state) {
 	char text[256];
 	joinPath(path, sizeof(path), dir, TC_STATE_FILE);
 	snprintf(text, sizeof(text),
-		"day=%s\nday_played=%d\nsession_played=%d\nlast_play=%ld\nrest_until=%ld\ncode_locked_until=%ld\n",
+		"day=%s\nday_played=%d\nsession_played=%d\nlast_play=%ld\nrest_until=%ld\n",
 		state->day, state->day_played, state->session_played,
-		state->last_play, state->rest_until, state->code_locked_until);
+		state->last_play, state->rest_until);
 	return writeFileAtomic(path, text);
 }
 

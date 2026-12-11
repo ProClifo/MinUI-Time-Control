@@ -4,7 +4,8 @@
 //   Play time   minutes of consecutive play before a break
 //   Break time  minutes the break lasts
 //   Daily time  minutes of play per day
-// plus an optional 4-button parent code and a "reset today" action.
+// plus a "reset today" action. Access control is MinUI's simple mode,
+// which hides the Tools folder.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,7 +19,6 @@
 #include "api.h"
 #include "utils.h"
 #include "timecontrol.h"
-#include "timecontrol_ui.h"
 
 #define COUNT(a) (int)(sizeof(a) / sizeof((a)[0]))
 
@@ -30,7 +30,6 @@ enum {
 	ROW_PLAY,
 	ROW_REST,
 	ROW_DAILY,
-	ROW_CODE,
 	ROW_RESET,
 	ROW_COUNT,
 };
@@ -111,24 +110,6 @@ static int confirm(char* msg, char* action) {
 	return result;
 }
 
-static int enterCode(char* title, char* out) {
-	return TC_enterCode(screen, title, out);
-}
-
-static void chooseCode(void) {
-	char first[TC_PIN_LENGTH + 1];
-	char second[TC_PIN_LENGTH + 1];
-	if (!enterCode("Press 4 buttons for the new code", first)) return;
-	if (!enterCode("Press the same 4 buttons again", second)) return;
-	if (strcmp(first, second)) {
-		showMessage("The codes did not match.\nThe code was not changed.", "OKAY", 0);
-		return;
-	}
-	strcpy(config.pin, first);
-	TC_saveConfig(tc_dir, &config);
-	showMessage("Parent code set.\n \nIt is asked for when opening\nTime Control, and SELECT on the\nbreak or end-of-day screen\nuses it to start a new day.", "OKAY", 0);
-}
-
 static void resetToday(void) {
 	if (!confirm("Reset today's play time\nand end any break?", "RESET")) return;
 	time_t now = time(NULL);
@@ -169,7 +150,6 @@ static void rowText(int row, char** label, char* value, int size) {
 		case ROW_PLAY:  *label = "Play time";   formatMinutes(config.play_limit, value, size); break;
 		case ROW_REST:  *label = "Break time";  formatMinutes(config.rest_time, value, size); break;
 		case ROW_DAILY: *label = "Daily time";  formatMinutes(config.daily_limit, value, size); break;
-		case ROW_CODE:  *label = "Parent code"; snprintf(value, size, "%s", config.pin[0] ? "On" : "Off"); break;
 		case ROW_RESET: *label = "Reset today"; break;
 	}
 }
@@ -213,22 +193,11 @@ int main(int argc, char* argv[]) {
 	if (!TC_loadConfig(tc_dir, &config)) TC_saveConfig(tc_dir, &config); // write the defaults
 
 	int inactive = getenv("TC_INACTIVE") != NULL;
-	int allowed = 1;
-
-	if (config.pin[0]) {
-		time_t now = time(NULL);
-		TC_State state;
-		char why[128];
-		TC_loadState(tc_dir, &state, now);
-		allowed = TC_checkParentCode(screen, &config, &state, why, sizeof(why));
-		TC_saveState(tc_dir, &state); // keeps the lock after a wrong code
-		if (!allowed && why[0]) showMessage(why, NULL, 2000);
-	}
 
 	int selected = 0;
 	int dirty = 1;
 	int show_setting = 0;
-	int quit = !allowed;
+	int quit = 0;
 	char status[96] = "";
 	uint32_t status_at = 0;
 
@@ -253,17 +222,9 @@ int main(int argc, char* argv[]) {
 			dirty = 1;
 		}
 		else if (PAD_justPressed(BTN_A)) {
-			if (selected == ROW_CODE) chooseCode();
-			else if (selected == ROW_RESET) resetToday();
+			if (selected == ROW_RESET) resetToday();
 			else changeValue(selected, 0); // A cycles forward, wrapping to Off
 			status_at = 0;
-			dirty = 1;
-		}
-		else if (PAD_justPressed(BTN_X) && selected == ROW_CODE && config.pin[0]) {
-			if (confirm("Turn off the parent code?", "TURN OFF")) {
-				config.pin[0] = '\0';
-				TC_saveConfig(tc_dir, &config);
-			}
 			dirty = 1;
 		}
 		else if (PAD_justPressed(BTN_B)) {
@@ -318,9 +279,8 @@ int main(int argc, char* argv[]) {
 			}
 
 			if (show_setting) GFX_blitHardwareHints(screen, show_setting);
-			else if (selected == ROW_CODE && config.pin[0]) GFX_blitButtonGroup((char*[]){ "X", "TURN OFF", NULL }, 0, screen, 0);
 
-			char* action = selected == ROW_CODE ? "SET" : selected == ROW_RESET ? "RESET" : "CHANGE";
+			char* action = selected == ROW_RESET ? "RESET" : "CHANGE";
 			GFX_blitButtonGroup((char*[]){ "B", "BACK", "A", action, NULL }, 1, screen, 1);
 
 			GFX_flip(screen);

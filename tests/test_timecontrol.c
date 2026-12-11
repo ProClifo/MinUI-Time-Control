@@ -37,7 +37,6 @@ static void test_defaults(void) {
 	CHECK(c.play_limit == 20);
 	CHECK(c.rest_time == 5);
 	CHECK(c.daily_limit == 100);
-	CHECK(c.pin[0] == '\0');
 }
 
 static void test_session_then_rest(void) {
@@ -134,7 +133,7 @@ static void test_voluntary_break_resets_session(void) {
 }
 
 static void test_no_limits(void) {
-	TC_Config c = { 0, 0, 0, "" };
+	TC_Config c = { 0, 0, 0 };
 	time_t now = noon(0);
 	TC_State s; TC_resetState(&s, now);
 	int left, reason;
@@ -146,7 +145,7 @@ static void test_no_limits(void) {
 }
 
 static void test_session_limit_without_rest(void) {
-	TC_Config c = { 20, 0, 0, "" };
+	TC_Config c = { 20, 0, 0 };
 	time_t now = noon(0);
 	TC_State s; TC_resetState(&s, now);
 	int left, reason;
@@ -201,13 +200,11 @@ static void test_start_new_day(void) {
 	s.day_played = 90 * 60;
 	play(&s, &c, &now, 3600, &reason); // uses up the day
 	CHECK(reason == TC_BLOCK_DAILY);
-	s.code_locked_until = now + 10;
 
 	TC_startNewDay(&s, now);
 	TC_update(&s, &c, now);
 	CHECK(TC_check(&s, &c, now, &left) == TC_OK);
 	CHECK(left == 20 * 60);
-	CHECK(s.code_locked_until == now + 10); // the code lock is kept
 
 	// also ends a break
 	play(&s, &c, &now, 3600, &reason);
@@ -226,35 +223,31 @@ static void test_files(void) {
 	CHECK(TC_loadConfig(dir, &c) == 0); // missing file = defaults
 	CHECK(c.play_limit == 20 && c.rest_time == 5 && c.daily_limit == 100);
 
-	c.play_limit = 30; c.rest_time = 10; c.daily_limit = 90; strcpy(c.pin, "UDAB");
+	c.play_limit = 30; c.rest_time = 10; c.daily_limit = 90;
 	CHECK(TC_saveConfig(dir, &c));
 	TC_Config d;
 	CHECK(TC_loadConfig(dir, &d) == 1);
 	CHECK(d.play_limit == 30 && d.rest_time == 10 && d.daily_limit == 90);
-	CHECK(!strcmp(d.pin, "UDAB"));
 
 	TC_State s; TC_resetState(&s, now);
 	s.day_played = 123; s.session_played = 45; s.last_play = now; s.rest_until = now + 300;
-	s.code_locked_until = now + 30;
 	CHECK(TC_saveState(dir, &s));
 	TC_State t;
 	CHECK(TC_loadState(dir, &t, now) == 1);
 	CHECK(!strcmp(t.day, s.day));
 	CHECK(t.day_played == 123 && t.session_played == 45);
 	CHECK(t.last_play == now && t.rest_until == now + 300);
-	CHECK(t.code_locked_until == now + 30);
 
 	// damaged values fall back to safe ones
 	char path[256];
 	snprintf(path, sizeof(path), "%s/%s", dir, TC_CONFIG_FILE);
 	FILE* f = fopen(path, "w");
-	fputs("play_limit=-5\ndaily_limit=99999\npin=hello\n", f);
+	fputs("play_limit=-5\ndaily_limit=99999\n", f);
 	fclose(f);
 	CHECK(TC_loadConfig(dir, &d) == 1);
 	CHECK(d.play_limit == 0);
 	CHECK(d.daily_limit == 24 * 60);
 	CHECK(d.rest_time == 5);
-	CHECK(d.pin[0] == '\0');
 
 	snprintf(path, sizeof(path), "rm -rf %s", dir);
 	CHECK(system(path) == 0);

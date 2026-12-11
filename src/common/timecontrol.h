@@ -18,8 +18,6 @@
 // seconds of play are left (session or daily, whichever ends first).
 #define TC_WARN_SECONDS (5 * 60)
 
-#define TC_PIN_LENGTH 4
-
 #define TC_CONFIG_FILE "config.txt"
 #define TC_STATE_FILE  "state.txt"
 
@@ -27,7 +25,6 @@ typedef struct {
 	int play_limit;  // minutes of consecutive play, 0 = off
 	int rest_time;   // minutes of rest after a full session, 0 = off
 	int daily_limit; // minutes per day, 0 = off
-	char pin[TC_PIN_LENGTH + 1]; // parent code (button letters), "" = none
 } TC_Config;
 
 typedef struct {
@@ -36,7 +33,6 @@ typedef struct {
 	int session_played; // seconds played in the current session
 	long last_play;     // wall clock of the last counted second
 	long rest_until;    // wall clock when the current break ends, 0 = none
-	long code_locked_until; // wall clock until which the parent code can't be tried
 } TC_State;
 
 enum {
@@ -69,9 +65,9 @@ int TC_check(const TC_State* state, const TC_Config* config, time_t now, int* se
 // limit was reached (a reached session limit starts the break).
 int TC_addPlay(TC_State* state, const TC_Config* config, int seconds, time_t now);
 
-// Parent override: today's play time starts over and any break ends.
-// (The TrimUI Smart's clock stops while it is off, so the date may not
-// change overnight; this is how a parent starts the next day.)
+// "Reset today": today's play time starts over and any break ends.
+// (MinUI's clock stops while the device is off, so the date may not change
+// overnight; this is how a parent starts the next day.)
 void TC_startNewDay(TC_State* state, time_t now);
 
 // "YYYY-MM-DD" for `now` in local time.
