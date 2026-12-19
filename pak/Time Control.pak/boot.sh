@@ -1,15 +1,20 @@
 #!/bin/sh
 # Run at boot from MinUI's auto.sh (and by install.sh when the tool opens).
-# Bind-mounts the pak's builds of minarch (the emulator frontend every game
-# runs in) and minui (the launcher) over the system ones. Nothing in .system
-# is changed. minarch has Time Control's and Easier Saving's changes, minui
-# has Easier Saving's (Always Resume).
+# Bind-mounts the Time Control build of minarch (the emulator frontend every
+# game runs in) over the system one. Nothing in .system is changed.
+#
+# Easier Saving bind-mounts its own minarch at boot too, from a block at the
+# top of auto.sh, so it runs first. Time Control's minarch includes Easier
+# Saving's changes, so it can be mounted on top and both keep working.
+# Easier Saving's launcher (minui.elf) is left alone.
 #
 # What it does is logged to .userdata/trimuismart/logs/timecontrol-boot.txt
 
 PAK_DIR="$(cd "$(dirname "$0")" && pwd)"
-BINARIES="minarch.elf minui.elf"
-TC_DIR="$USERDATA_PATH/timecontrol" # holds <binary>.stock: MinUI's own, to notice MinUI updates
+TARGET="$SYSTEM_PATH/bin/minarch.elf"
+PATCHED="$PAK_DIR/minarch.elf"
+TC_DIR="$USERDATA_PATH/timecontrol"
+STOCK="$TC_DIR/minarch.elf.stock" # MinUI's own minarch, to notice MinUI updates
 LOG="${LOGS_PATH:-/tmp}/timecontrol-boot.txt"
 
 same() {
@@ -21,7 +26,7 @@ same() {
 }
 
 is_mounted() {
-	grep -q " $1 " /proc/mounts
+	grep -q " $TARGET " /proc/mounts
 }
 
 is_timecontrol() {
@@ -30,71 +35,55 @@ is_timecontrol() {
 
 {
 	echo "--- $(date) boot.sh"
-	mkdir -p "$TC_DIR"
 
-	active=1
-	for bin in $BINARIES; do
-		target="$SYSTEM_PATH/bin/$bin"
-		if [ ! -f "$PAK_DIR/$bin" ] || [ ! -f "$target" ]; then
-			echo "missing $PAK_DIR/$bin or $target"
-			exit 0
-		fi
-		same "$PAK_DIR/$bin" "$target" || active=0
-	done
-	if [ $active = 1 ]; then
+	if [ ! -f "$PATCHED" ] || [ ! -f "$TARGET" ]; then
+		echo "missing $PATCHED or $TARGET"
+		exit 0
+	fi
+
+	if same "$PATCHED" "$TARGET"; then
 		echo "active (already mounted)"
 		exit 0
 	fi
 
-	compatible=1
-	for bin in $BINARIES; do
-		target="$SYSTEM_PATH/bin/$bin"
-		stock="$TC_DIR/$bin.stock"
-
-		# Look at the file underneath: take off any earlier mount, Time
-		# Control's or the separate Easier Saving pak's.
-		tries=0
-		while is_mounted "$target" && [ $tries -lt 10 ]; do
-			umount "$target" || break
-			tries=$((tries + 1))
-		done
-		[ $tries -gt 0 ] && echo "unmounted $bin ($tries)"
-
-		# An earlier Time Control version copied its minarch over the
-		# system one. Put MinUI's original back.
-		if [ "$bin" = "minarch.elf" ] && is_timecontrol "$target"; then
-			if [ -f "$stock" ] && ! is_timecontrol "$stock"; then
-				cp "$stock" "$target.tmp" && mv -f "$target.tmp" "$target" && sync
-				echo "restored MinUI's minarch from $stock"
-			else
-				echo "system minarch is an old Time Control copy with no backup of"
-				echo "MinUI's; reinstall MinUI to get it back"
-			fi
-		fi
-
-		# The pak's builds are made from one MinUI release. If a system file
-		# changed since it was first seen, MinUI was updated.
-		if [ ! -f "$stock" ] && ! is_timecontrol "$target"; then
-			cp "$target" "$stock"
-		fi
-		if [ -f "$stock" ] && ! same "$stock" "$target"; then
-			echo "$target changed since Time Control was installed"
-			compatible=0
-		fi
+	# Look at the file underneath: take off any Time Control mount, and also
+	# Easier Saving's (Time Control's minarch includes its changes).
+	tries=0
+	while is_mounted && [ $tries -lt 10 ]; do
+		umount "$TARGET" || break
+		tries=$((tries + 1))
 	done
+	[ $tries -gt 0 ] && echo "unmounted $tries minarch mount(s)"
 
-	if [ $compatible = 0 ]; then
-		echo "NOT ACTIVE: MinUI was probably updated. Install the Time Control"
-		echo "build for this MinUI release, then delete $TC_DIR/*.stock."
+	mkdir -p "$TC_DIR"
+
+	# The previous Time Control version copied its minarch over the system
+	# one. Put MinUI's original back.
+	if is_timecontrol "$TARGET"; then
+		if [ -f "$STOCK" ] && ! is_timecontrol "$STOCK"; then
+			cp "$STOCK" "$TARGET.tmp" && mv -f "$TARGET.tmp" "$TARGET" && sync
+			echo "restored MinUI's minarch from $STOCK"
+		else
+			echo "system minarch is an old Time Control copy and there is no backup"
+			echo "of MinUI's to restore; reinstall MinUI to get it back"
+		fi
+	fi
+
+	# The Time Control build is made from one MinUI release. If the system
+	# minarch changed since it was first seen, MinUI was updated: leave it.
+	if [ ! -f "$STOCK" ] && ! is_timecontrol "$TARGET"; then
+		cp "$TARGET" "$STOCK"
+	fi
+	if [ -f "$STOCK" ] && ! is_timecontrol "$TARGET" && ! same "$STOCK" "$TARGET"; then
+		echo "NOT ACTIVE: $TARGET changed since Time Control was installed;"
+		echo "MinUI was probably updated. Install the Time Control build for"
+		echo "this MinUI release, then delete $STOCK."
 		exit 0
 	fi
 
-	for bin in $BINARIES; do
-		target="$SYSTEM_PATH/bin/$bin"
-		if mount -o bind "$PAK_DIR/$bin" "$target" && same "$PAK_DIR/$bin" "$target"; then
-			echo "mounted $bin"
-		else
-			echo "NOT ACTIVE: could not mount $PAK_DIR/$bin over $target"
-		fi
-	done
+	if mount -o bind "$PATCHED" "$TARGET" && same "$PATCHED" "$TARGET"; then
+		echo "active: mounted $PATCHED"
+	else
+		echo "NOT ACTIVE: could not mount $PATCHED over $TARGET"
+	fi
 } >> "$LOG" 2>&1

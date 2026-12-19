@@ -10,9 +10,6 @@ Play-time limits for [MinUI](https://github.com/shauninman/MinUI) on the
 | **Daily time** | 100 min | Total play per day. When it is used up, games won't start until the next day. |
 
 All three can be changed (or turned **Off**) in the **Time Control** tool.
-The tool also has the saving options from
-[Easier Saving](https://github.com/ProClifo/NextUI-Easier-Saving), such as
-**Save & Quit** (see [Saving options](#saving-options)), so one pak does both.
 
 When less than **5 minutes** of play are left (whichever limit ends first),
 a countdown appears in the **top-right corner of the game**. It turns yellow
@@ -24,10 +21,7 @@ in the last minute.
    [Updating MinUI](#updating-minui)).
 2. Unzip `TimeControl-trimuismart-minui-v20251127-1.zip` onto the root of
    the SD card. It adds `Tools/trimuismart/Time Control.pak`.
-3. If you use the **Easier Saving** pak, delete
-   `Tools/trimuismart/Easier Saving.pak`: Time Control includes it (see
-   [Saving options](#saving-options)).
-4. On the device, open **Tools → Time Control** once. That activates it,
+3. On the device, open **Tools → Time Control** once. That activates it,
    and from then on it is active after every boot.
 
 The status line at the top of the tool shows today's play time
@@ -40,39 +34,10 @@ The status line at the top of the tool shows today's play time
 |---|---|
 | Up / Down | Choose a row |
 | Left / Right | Change the value |
-| A | Change the value (wraps to Off), toggle an option, or reset today |
+| A | Change the value (wraps to Off), or reset today |
 | B | Back (changes are saved as you make them) |
 
 - **Reset today**: clears today's play time and ends a running break.
-- The rows below it are the [saving options](#saving-options). The status
-  line explains the selected one.
-
-## Saving options
-
-These come from [Easier Saving](https://github.com/ProClifo/NextUI-Easier-Saving)
-(built from a fixed commit, see `ES_REF` in `scripts/build.sh`) and work as
-they do there:
-
-| Option | What it does |
-|---|---|
-| Hide Save & Load | Removes Save and Load from the in-game menu |
-| Save & Quit | Quit saves to the current slot first |
-| Quicksave to Slot | The save made on sleep or power-off goes to the current slot |
-| Always Resume | A resumes games that have a save |
-| Reset in In-Game Menu | Adds Reset to the in-game menu |
-| Low Battery Save | Saves at 10% and 5% battery |
-| Save Interval | Saves to the current slot this often |
-
-They are stored where Easier Saving keeps them
-(`.userdata/shared/.easiersaving/settings.txt`), so settings made in Easier
-Saving carry over. Changes apply from the next game (Always Resume: from the
-next return to the MinUI menu).
-
-The separate Easier Saving pak is no longer needed: delete
-`Tools/trimuismart/Easier Saving.pak`. Its block in
-`.userdata/trimuismart/auto.sh` (between `# >>> Easier Saving` and
-`# <<< Easier Saving`) can be deleted too, but can also stay: Time Control
-mounts its own files on top at every boot.
 
 ## What happens while playing
 
@@ -136,11 +101,9 @@ Even in simple mode:
 Every MinUI game runs in `minarch`, MinUI's emulator frontend. Time Control
 ships a build of minarch with [its changes](patches/apply-timecontrol.py)
 that counts play time, draws the countdown and ends the game when a limit is
-reached, plus Easier Saving's changes. It also ships a build of the MinUI
-launcher (`minui.elf`) with Easier Saving's changes, for Always Resume.
-At boot, MinUI runs `.userdata/trimuismart/auto.sh`; Time Control adds one
-line there that bind-mounts both over the files in
-`.system/trimuismart/bin/`. Nothing in `.system` is changed.
+reached. At boot, MinUI runs `.userdata/trimuismart/auto.sh`; Time Control
+adds one line there that bind-mounts its minarch over
+`.system/trimuismart/bin/minarch.elf`. Nothing in `.system` is changed.
 What it did is logged to `.userdata/trimuismart/logs/timecontrol-boot.txt`.
 
 Files on the SD card:
@@ -149,9 +112,25 @@ Files on the SD card:
 |---|---|
 | `.userdata/trimuismart/timecontrol/config.txt` | The three limits (minutes, 0 = off) |
 | `.userdata/trimuismart/timecontrol/state.txt` | Today's play time, current session, break end |
-| `.userdata/trimuismart/timecontrol/*.elf.stock` | Copies of MinUI's minarch and launcher, to notice MinUI updates |
-| `.userdata/shared/.easiersaving/settings.txt` | The saving options |
+| `.userdata/trimuismart/timecontrol/minarch.elf.stock` | A copy of MinUI's minarch, to notice MinUI updates |
 | `.userdata/trimuismart/auto.sh` | The boot line, marked `# Time Control` |
+
+### With Easier Saving
+
+[Easier Saving](https://github.com/ProClifo/NextUI-Easier-Saving) replaces
+minarch too, and only one minarch can be in place. So Time Control's minarch
+also includes Easier Saving's minarch changes (built from a fixed Easier
+Saving commit, see `ES_REF` in `scripts/build.sh`). They follow Easier
+Saving's settings, so Save & Quit and its other in-game options keep
+working; without Easier Saving installed they are off. At boot Easier
+Saving mounts its minarch first, then Time Control mounts its own on top.
+Easier Saving's launcher (`minui.elf`, for Always Resume) is left alone.
+
+- **After changing Easier Saving's settings, restart the device** (or open
+  Time Control once). Closing the Easier Saving tool puts its own minarch
+  back, which turns the limits off until then.
+- After updating Easier Saving, its newest in-game changes only reach Time
+  Control's minarch once Time Control is rebuilt with the new `ES_REF`.
 
 ### Uninstalling
 
@@ -162,12 +141,12 @@ line), delete `Tools/trimuismart/Time Control.pak` and the
 
 ### Updating MinUI
 
-The patched minarch and launcher are built from one MinUI release. Time
-Control keeps copies of MinUI's own; if the system files no longer match them
-(MinUI was updated), Time Control leaves MinUI's in place, so the limits stop
+The patched minarch is built from one MinUI release. Time Control keeps a
+copy of MinUI's minarch; if the system minarch no longer matches it (MinUI
+was updated), Time Control leaves MinUI's in place, so the limits stop
 working (the tool says **Not active**) rather than games breaking. Install
-the Time Control build made for the new release, then delete the
-`.elf.stock` files in `.userdata/trimuismart/timecontrol`. To build for a newer
+the Time Control build made for the new release, then delete
+`.userdata/trimuismart/timecontrol/minarch.elf.stock`. To build for a newer
 release, run the build with `MINUI_TAG=<release tag>` (the changes may need
 updating).
 
@@ -194,7 +173,7 @@ make test
 | Path | |
 |---|---|
 | `src/common/timecontrol.[ch]` | Play-time accounting shared by minarch and the tool |
-| `src/tool/` | The Time Control settings tool (limits and saving options) |
-| `patches/apply-timecontrol.py` | Applies the minarch changes to a MinUI checkout (after Easier Saving's patch) |
+| `src/tool/` | The Time Control settings tool |
+| `patches/apply-timecontrol.py` | Applies the minarch changes to a MinUI checkout |
 | `pak/Time Control.pak/` | Pak scripts (launch, install, boot) |
 | `tests/` | Unit tests |

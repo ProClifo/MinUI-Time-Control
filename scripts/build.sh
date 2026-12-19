@@ -11,10 +11,10 @@
 set -e
 
 MINUI_TAG="${MINUI_TAG:-v20251127-1}"
-# Easier Saving's changes (https://github.com/ProClifo/NextUI-Easier-Saving)
-# are built in too: its minarch and minui patch, and its options in the tool.
-# They follow Easier Saving's settings file; with an option off, that part
-# behaves like stock MinUI.
+# Easier Saving (https://github.com/ProClifo/NextUI-Easier-Saving) also
+# replaces minarch, and only one minarch can be in place, so Time Control's
+# minarch includes Easier Saving's changes too. They follow Easier Saving's
+# settings file; without it they are off and minarch behaves like stock.
 ES_REPO="${ES_REPO:-https://github.com/ProClifo/NextUI-Easier-Saving.git}"
 ES_REF="${ES_REF:-627793e712f5d0f6368ad2fcc61e440182f7fb6e}"
 TOOLCHAIN_REF="${TOOLCHAIN_REF:-1e7d5c7079f6df8b723aa4543f4dff6bff330632}"
@@ -99,7 +99,6 @@ docker run --rm -v "$BUILD/MinUI/workspace":/root/workspace "$IMAGE" /bin/bash -
 	. ~/.bashrc
 	cd /root/workspace/'"$PLATFORM"'/libmsettings && make
 	cd /root/workspace/all/minarch && make
-	cd /root/workspace/all/minui && make
 	cd /root/workspace/all/timecontrol && make
 '
 
@@ -110,7 +109,6 @@ rm -rf "$STAGE"
 mkdir -p "$PAK"
 cp "$ROOT/pak/Time Control.pak/"*.sh "$PAK/"
 cp "$BUILD/MinUI/workspace/all/minarch/build/$PLATFORM/minarch.elf" "$PAK/"
-cp "$BUILD/MinUI/workspace/all/minui/build/$PLATFORM/minui.elf" "$PAK/"
 cp "$BUILD/MinUI/workspace/all/timecontrol/build/$PLATFORM/timecontrol.elf" "$PAK/"
 chmod +x "$PAK/"*.sh "$PAK/"*.elf
 cp "$ROOT/README.md" "$STAGE/TimeControl-README.md"
