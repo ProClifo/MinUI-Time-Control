@@ -123,6 +123,7 @@ static int TC_init(void) {
 	TC_loadConfig(tc_dir, &stored);
 	int has_clock = TC_hasClock(PLATFORM, USERDATA_PATH, "");
 	TC_effectiveConfig(&stored, has_clock, &tc_config); // no clock: no daily limit
+	TC_useTimeZone(stored.utc_offset);
 	TC_loadState(tc_dir, &tc_state, now);
 	TC_update(&tc_state, &tc_config, now);
 	tc_enabled = 1;

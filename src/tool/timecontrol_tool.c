@@ -204,7 +204,13 @@ int main(int argc, char* argv[]) {
 
 	snprintf(tc_dir, sizeof(tc_dir), "%s/timecontrol", USERDATA_PATH);
 	mkdir(tc_dir, 0755);
-	if (!TC_loadConfig(tc_dir, &config)) TC_saveConfig(tc_dir, &config); // write the defaults
+	int found = TC_loadConfig(tc_dir, &config);
+	int zone = TC_localTimeZone(time(NULL));
+	if (!found || config.utc_offset != zone) {
+		config.utc_offset = zone; // see TC_useTimeZone
+		TC_saveConfig(tc_dir, &config); // also writes the defaults the first time
+	}
+	TC_useTimeZone(config.utc_offset);
 
 	int inactive = getenv("TC_INACTIVE") != NULL;
 	has_clock = TC_hasClock(PLATFORM, USERDATA_PATH, "");

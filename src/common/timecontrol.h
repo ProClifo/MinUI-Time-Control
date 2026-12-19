@@ -25,7 +25,12 @@ typedef struct {
 	int play_limit;  // minutes of consecutive play, 0 = off
 	int rest_time;   // minutes of rest after a full session, 0 = off
 	int daily_limit; // minutes per day, 0 = off
+	int utc_offset;  // the time zone days are counted in, in minutes east
+	                 // of UTC, or TC_LOCAL_TIME for the device's own
 } TC_Config;
+
+// utc_offset: no fixed time zone, use the device's (as set when unset)
+#define TC_LOCAL_TIME (-100000)
 
 typedef struct {
 	char day[16];       // YYYY-MM-DD the counters below belong to
@@ -81,7 +86,16 @@ int TC_hasClock(const char* platform, const char* userdata_path, const char* roo
 // off when the device has no clock. The stored setting is kept as it is.
 void TC_effectiveConfig(const TC_Config* config, int has_clock, TC_Config* out);
 
-// "YYYY-MM-DD" for `now` in local time.
+// Days are counted in this time zone (minutes east of UTC, or
+// TC_LOCAL_TIME) from now on. The tool saves the device's time zone in the
+// config whenever it opens, and minarch uses that, so changing the time
+// zone in NextUI's Settings (open even in simple mode) can't start a new day.
+void TC_useTimeZone(int utc_offset);
+
+// The device's time zone at `now`, in minutes east of UTC.
+int TC_localTimeZone(time_t now);
+
+// "YYYY-MM-DD" for `now` in the time zone from TC_useTimeZone.
 void TC_dayKey(time_t now, char* out, int size);
 
 // "M:SS" (or "H:MM:SS")

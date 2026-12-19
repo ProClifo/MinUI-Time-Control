@@ -41,9 +41,25 @@ void TC_effectiveConfig(const TC_Config* config, int has_clock, TC_Config* out) 
 	if (!has_clock) out->daily_limit = 0;
 }
 
-void TC_dayKey(time_t now, char* out, int size) {
+static int day_time_zone = TC_LOCAL_TIME;
+
+void TC_useTimeZone(int utc_offset) {
+	day_time_zone = utc_offset;
+}
+
+int TC_localTimeZone(time_t now) {
 	struct tm tm;
 	localtime_r(&now, &tm);
+	return (int)(tm.tm_gmtoff / 60);
+}
+
+void TC_dayKey(time_t now, char* out, int size) {
+	struct tm tm;
+	if (day_time_zone == TC_LOCAL_TIME) localtime_r(&now, &tm);
+	else {
+		time_t shifted = now + (time_t)day_time_zone * 60;
+		gmtime_r(&shifted, &tm);
+	}
 	snprintf(out, size, "%04d-%02d-%02d", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
 }
 
@@ -60,6 +76,7 @@ void TC_defaultConfig(TC_Config* config) {
 	config->play_limit = TC_DEFAULT_PLAY_LIMIT;
 	config->rest_time = TC_DEFAULT_REST_TIME;
 	config->daily_limit = TC_DEFAULT_DAILY_LIMIT;
+	config->utc_offset = TC_LOCAL_TIME;
 }
 
 void TC_resetState(TC_State* state, time_t now) {
@@ -111,6 +128,10 @@ static void configKey(const char* key, const char* value, void* ctx) {
 	if (!strcmp(key, "play_limit")) config->play_limit = clampMinutes(atoi(value));
 	else if (!strcmp(key, "rest_time")) config->rest_time = clampMinutes(atoi(value));
 	else if (!strcmp(key, "daily_limit")) config->daily_limit = clampMinutes(atoi(value));
+	else if (!strcmp(key, "utc_offset")) {
+		int m = atoi(value);
+		if (m >= -14 * 60 && m <= 14 * 60) config->utc_offset = m; // else: local time
+	}
 }
 
 int TC_loadConfig(const char* dir, TC_Config* config) {
@@ -122,12 +143,17 @@ int TC_loadConfig(const char* dir, TC_Config* config) {
 
 int TC_saveConfig(const char* dir, const TC_Config* config) {
 	char path[512];
-	char text[256];
+	char text[512];
 	joinPath(path, sizeof(path), dir, TC_CONFIG_FILE);
-	snprintf(text, sizeof(text),
+	int n = snprintf(text, sizeof(text),
 		"# Time Control settings (minutes, 0 = no limit)\n"
 		"play_limit=%d\nrest_time=%d\ndaily_limit=%d\n",
 		config->play_limit, config->rest_time, config->daily_limit);
+	if (config->utc_offset != TC_LOCAL_TIME) {
+		snprintf(text + n, sizeof(text) - n,
+			"# time zone days are counted in (minutes east of UTC), set by the tool\n"
+			"utc_offset=%d\n", config->utc_offset);
+	}
 	return writeFileAtomic(path, text);
 }
 

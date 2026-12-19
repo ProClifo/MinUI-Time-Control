@@ -1,3 +1,4 @@
+#define _GNU_SOURCE // timegm
 // Host-side tests for src/common/timecontrol.c
 // Run with: make test
 
@@ -134,7 +135,7 @@ static void test_voluntary_break_resets_session(void) {
 }
 
 static void test_no_limits(void) {
-	TC_Config c = { 0, 0, 0 };
+	TC_Config c = { 0, 0, 0, TC_LOCAL_TIME };
 	time_t now = noon(0);
 	TC_State s; TC_resetState(&s, now);
 	int left, reason;
@@ -146,7 +147,7 @@ static void test_no_limits(void) {
 }
 
 static void test_session_limit_without_rest(void) {
-	TC_Config c = { 20, 0, 0 };
+	TC_Config c = { 20, 0, 0, TC_LOCAL_TIME };
 	time_t now = noon(0);
 	TC_State s; TC_resetState(&s, now);
 	int left, reason;
@@ -295,6 +296,46 @@ static void test_has_clock(void) {
 	CHECK(e.daily_limit == 100);
 }
 
+static void test_time_zone(void) {
+	// 2026-12-11 23:30 UTC
+	struct tm tm = {0};
+	tm.tm_year = 2026 - 1900; tm.tm_mon = 11; tm.tm_mday = 11; tm.tm_hour = 23; tm.tm_min = 30;
+	time_t t = timegm(&tm);
+	char day[16];
+
+	TC_useTimeZone(0);
+	TC_dayKey(t, day, sizeof(day)); CHECK(!strcmp(day, "2026-12-11"));
+	TC_useTimeZone(60); // UTC+1: already midnight
+	TC_dayKey(t, day, sizeof(day)); CHECK(!strcmp(day, "2026-12-12"));
+	TC_useTimeZone(-5 * 60);
+	TC_dayKey(t, day, sizeof(day)); CHECK(!strcmp(day, "2026-12-11"));
+
+	// a day counted in a fixed zone ignores the device's zone
+	TC_useTimeZone(60);
+	setenv("TZ", "Pacific/Kiritimati", 1); tzset(); // UTC+14
+	TC_dayKey(t - 3 * 3600, day, sizeof(day)); CHECK(!strcmp(day, "2026-12-11"));
+	CHECK(TC_localTimeZone(t) == 14 * 60);
+	unsetenv("TZ"); tzset();
+
+	// stored in the config, local time if absent or nonsense
+	char dir[] = "/tmp/tc_tz_XXXXXX";
+	CHECK(mkdtemp(dir) != NULL);
+	TC_Config c, d;
+	TC_defaultConfig(&c);
+	CHECK(c.utc_offset == TC_LOCAL_TIME);
+	CHECK(TC_saveConfig(dir, &c) && TC_loadConfig(dir, &d) && d.utc_offset == TC_LOCAL_TIME);
+	c.utc_offset = -330;
+	CHECK(TC_saveConfig(dir, &c) && TC_loadConfig(dir, &d) && d.utc_offset == -330);
+	char path[256];
+	snprintf(path, sizeof(path), "echo utc_offset=99999 > %s/%s", dir, TC_CONFIG_FILE);
+	CHECK(system(path) == 0);
+	CHECK(TC_loadConfig(dir, &d) && d.utc_offset == TC_LOCAL_TIME);
+	snprintf(path, sizeof(path), "rm -rf %s", dir);
+	CHECK(system(path) == 0);
+
+	TC_useTimeZone(TC_LOCAL_TIME);
+}
+
 int main(void) {
 	test_defaults();
 	test_session_then_rest();
@@ -309,6 +350,7 @@ int main(void) {
 	test_files();
 	test_format();
 	test_has_clock();
+	test_time_zone();
 	if (failures) { printf("%d check(s) failed\n", failures); return 1; }
 	printf("all tests passed\n");
 	return 0;
