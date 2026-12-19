@@ -6,6 +6,9 @@
 //   Daily time  minutes of play per day
 // plus a "reset today" action. Access control is MinUI's simple mode,
 // which hides the Tools folder.
+//
+// On a device whose clock stops while it is off (see TC_hasClock) there is
+// no daily limit: its row is hidden and "Reset today" becomes "End break".
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,6 +40,11 @@ enum {
 static SDL_Surface* screen;
 static char tc_dir[256];
 static TC_Config config;
+static int has_clock;
+
+// the rows shown, in order
+static int rows[ROW_COUNT];
+static int row_count;
 
 ///////////////////////////////
 
@@ -111,13 +119,16 @@ static int confirm(char* msg, char* action) {
 }
 
 static void resetToday(void) {
-	if (!confirm("Reset today's play time\nand end any break?", "RESET")) return;
+	if (has_clock) {
+		if (!confirm("Reset today's play time\nand end any break?", "RESET")) return;
+	}
+	else if (!confirm("End the break and start\na new play session?", "END")) return;
 	time_t now = time(NULL);
 	TC_State state;
 	TC_loadState(tc_dir, &state, now);
 	TC_startNewDay(&state, now);
 	TC_saveState(tc_dir, &state);
-	showMessage("Today's play time was reset.", NULL, 1500);
+	showMessage(has_clock ? "Today's play time was reset." : "The break is over.", NULL, 1500);
 }
 
 ///////////////////////////////
@@ -125,15 +136,18 @@ static void resetToday(void) {
 static void statusText(char* out, int size) {
 	time_t now = time(NULL);
 	TC_State state;
+	TC_Config effective;
+	TC_effectiveConfig(&config, has_clock, &effective);
 	TC_loadState(tc_dir, &state, now);
-	TC_update(&state, &config, now);
+	TC_update(&state, &effective, now);
 
 	int seconds;
-	int status = TC_check(&state, &config, now, &seconds);
+	int status = TC_check(&state, &effective, now, &seconds);
 	int used = state.day_played / 60;
 
 	char today[48];
-	if (config.daily_limit) snprintf(today, sizeof(today), "Today %i/%i min", used, config.daily_limit);
+	if (!has_clock) snprintf(today, sizeof(today), "No clock, no daily time");
+	else if (config.daily_limit) snprintf(today, sizeof(today), "Today %i/%i min", used, config.daily_limit);
 	else snprintf(today, sizeof(today), "Today %i min", used);
 
 	if (status == TC_BLOCK_REST) {
@@ -150,7 +164,7 @@ static void rowText(int row, char** label, char* value, int size) {
 		case ROW_PLAY:  *label = "Play time";   formatMinutes(config.play_limit, value, size); break;
 		case ROW_REST:  *label = "Break time";  formatMinutes(config.rest_time, value, size); break;
 		case ROW_DAILY: *label = "Daily time";  formatMinutes(config.daily_limit, value, size); break;
-		case ROW_RESET: *label = "Reset today"; break;
+		case ROW_RESET: *label = has_clock ? "Reset today" : "End break"; break;
 	}
 }
 
@@ -193,6 +207,12 @@ int main(int argc, char* argv[]) {
 	if (!TC_loadConfig(tc_dir, &config)) TC_saveConfig(tc_dir, &config); // write the defaults
 
 	int inactive = getenv("TC_INACTIVE") != NULL;
+	has_clock = TC_hasClock(PLATFORM, USERDATA_PATH, "");
+	row_count = 0;
+	for (int row = 0; row < ROW_COUNT; row++) {
+		if (row == ROW_DAILY && !has_clock) continue;
+		rows[row_count++] = row;
+	}
 
 	int selected = 0;
 	int dirty = 1;
@@ -206,24 +226,24 @@ int main(int argc, char* argv[]) {
 		PAD_poll();
 
 		if (PAD_justRepeated(BTN_UP)) {
-			selected = (selected + ROW_COUNT - 1) % ROW_COUNT;
+			selected = (selected + row_count - 1) % row_count;
 			dirty = 1;
 		}
 		else if (PAD_justRepeated(BTN_DOWN)) {
-			selected = (selected + 1) % ROW_COUNT;
+			selected = (selected + 1) % row_count;
 			dirty = 1;
 		}
 		else if (PAD_justRepeated(BTN_LEFT)) {
-			changeValue(selected, -1);
+			changeValue(rows[selected], -1);
 			dirty = 1;
 		}
 		else if (PAD_justRepeated(BTN_RIGHT)) {
-			changeValue(selected, +1);
+			changeValue(rows[selected], +1);
 			dirty = 1;
 		}
 		else if (PAD_justPressed(BTN_A)) {
-			if (selected == ROW_RESET) resetToday();
-			else changeValue(selected, 0); // A cycles forward, wrapping to Off
+			if (rows[selected] == ROW_RESET) resetToday();
+			else changeValue(rows[selected], 0); // A cycles forward, wrapping to Off
 			status_at = 0;
 			dirty = 1;
 		}
@@ -255,16 +275,17 @@ int main(int argc, char* argv[]) {
 				SCALE1(PADDING + BUTTON_PADDING), SCALE1(PADDING + 8), 0);
 
 			int width = screen->w - SCALE1(PADDING * 2);
-			for (int row = 0; row < ROW_COUNT; row++) {
+			for (int i = 0; i < row_count; i++) {
+				int row = rows[i];
 				char* label;
 				char value[32];
 				rowText(row, &label, value, sizeof(value));
 
 				int x = SCALE1(PADDING);
-				int y = SCALE1(PADDING + (row + 1) * PILL_SIZE);
+				int y = SCALE1(PADDING + (i + 1) * PILL_SIZE);
 				SDL_Color label_color = COLOR_WHITE;
 				SDL_Color value_color = COLOR_LIGHT_TEXT;
-				if (row == selected) {
+				if (i == selected) {
 					GFX_blitPill(ASSET_WHITE_PILL, screen, &(SDL_Rect){ x, y, width, SCALE1(PILL_SIZE) });
 					label_color = COLOR_BLACK;
 					value_color = COLOR_BLACK;
@@ -273,14 +294,14 @@ int main(int argc, char* argv[]) {
 				if (value[0]) {
 					char shown[40];
 					int is_value = row <= ROW_DAILY;
-					snprintf(shown, sizeof(shown), (row == selected && is_value) ? "< %s >" : "%s", value);
+					snprintf(shown, sizeof(shown), (i == selected && is_value) ? "< %s >" : "%s", value);
 					blitText(font.large, shown, value_color, x + width - SCALE1(BUTTON_PADDING), y + SCALE1(4), 1);
 				}
 			}
 
 			if (show_setting) GFX_blitHardwareHints(screen, show_setting);
 
-			char* action = selected == ROW_RESET ? "RESET" : "CHANGE";
+			char* action = rows[selected] != ROW_RESET ? "CHANGE" : has_clock ? "RESET" : "END";
 			GFX_blitButtonGroup((char*[]){ "B", "BACK", "A", action, NULL }, 1, screen, 1);
 
 			GFX_flip(screen);

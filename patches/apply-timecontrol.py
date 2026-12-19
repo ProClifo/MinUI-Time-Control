@@ -210,15 +210,18 @@ static int TC_init(void) {
 	mkdir(tc_dir, 0755);
 	
 	time_t now = time(NULL);
-	TC_loadConfig(tc_dir, &tc_config);
+	TC_Config stored;
+	TC_loadConfig(tc_dir, &stored);
+	int has_clock = TC_hasClock(PLATFORM, USERDATA_PATH, "");
+	TC_effectiveConfig(&stored, has_clock, &tc_config); // no clock: no daily limit
 	TC_loadState(tc_dir, &tc_state, now);
 	TC_update(&tc_state, &tc_config, now);
 	tc_enabled = 1;
 	
 	int seconds;
 	int status = TC_check(&tc_state, &tc_config, now, &seconds);
-	LOG_info("Time Control: active (play %i min, break %i min, daily %i min; today %i s, session %i s; status %i, %i s)\n",
-		tc_config.play_limit, tc_config.rest_time, tc_config.daily_limit,
+	LOG_info("Time Control: active (play %i min, break %i min, daily %i min%s; today %i s, session %i s; status %i, %i s)\n",
+		tc_config.play_limit, tc_config.rest_time, tc_config.daily_limit, has_clock ? "" : " (no clock)",
 		tc_state.day_played, tc_state.session_played, status, seconds);
 	if (status==TC_OK) {
 		TC_saveNow();

@@ -13,6 +13,34 @@ static int clampMinutes(int m) {
 	return m;
 }
 
+#ifndef TC_NEXTUI
+static int fileExists(const char* root, const char* path) {
+	char full[512];
+	snprintf(full, sizeof(full), "%s%s", root, path);
+	return access(full, F_OK) == 0;
+}
+#endif
+
+int TC_hasClock(const char* platform, const char* userdata_path, const char* root) {
+#ifdef TC_NEXTUI
+	(void)platform; (void)userdata_path; (void)root;
+	return 1;
+#else
+	if (!strcmp(platform, "miyoomini")) {
+		char rtc[512];
+		snprintf(rtc, sizeof(rtc), "%s/enable-rtc", userdata_path);
+		return fileExists(root, "/customer/app/axp_test") // Plus only
+			&& fileExists(root, rtc);
+	}
+	return 0;
+#endif
+}
+
+void TC_effectiveConfig(const TC_Config* config, int has_clock, TC_Config* out) {
+	*out = *config;
+	if (!has_clock) out->daily_limit = 0;
+}
+
 void TC_dayKey(time_t now, char* out, int size) {
 	struct tm tm;
 	localtime_r(&now, &tm);

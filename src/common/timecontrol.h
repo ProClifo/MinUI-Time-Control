@@ -66,9 +66,20 @@ int TC_check(const TC_State* state, const TC_Config* config, time_t now, int* se
 int TC_addPlay(TC_State* state, const TC_Config* config, int seconds, time_t now);
 
 // "Reset today": today's play time starts over and any break ends.
-// (MinUI's clock stops while the device is off, so the date may not change
-// overnight; this is how a parent starts the next day.)
 void TC_startNewDay(TC_State* state, time_t now);
+
+// 1 if the device's clock keeps running while it is off, so the date
+// changes overnight and the daily limit can work. Without one the daily
+// limit is not used (see TC_effectiveConfig).
+//   NextUI (built with TC_NEXTUI): yes, it keeps the hardware clock.
+//   MinUI: sets the clock back to the time it was turned off at every boot,
+//   except on a Miyoo Mini Plus with the "enable-rtc" file in userdata.
+// `root` is "" on the device (tests pass a scratch folder).
+int TC_hasClock(const char* platform, const char* userdata_path, const char* root);
+
+// The limits as they apply on this device: `config` with the daily limit
+// off when the device has no clock. The stored setting is kept as it is.
+void TC_effectiveConfig(const TC_Config* config, int has_clock, TC_Config* out);
 
 // "YYYY-MM-DD" for `now` in local time.
 void TC_dayKey(time_t now, char* out, int size);

@@ -262,6 +262,39 @@ static void test_format(void) {
 	TC_formatTime(-3, buf, sizeof(buf)); CHECK(!strcmp(buf, "0:00"));
 }
 
+static void test_has_clock(void) {
+	char root[] = "/tmp/tc_clock_XXXXXX";
+	CHECK(mkdtemp(root) != NULL);
+	char path[512];
+	const char* ud = "/mnt/SDCARD/.userdata/miyoomini";
+
+	// MinUI resets the clock at boot
+	CHECK(!TC_hasClock("trimuismart", "/mnt/SDCARD/.userdata/trimuismart", root));
+	CHECK(!TC_hasClock("miyoomini", ud, root));
+
+	// Miyoo Mini Plus with enable-rtc
+	snprintf(path, sizeof(path), "mkdir -p %s/customer/app %s%s && touch %s/customer/app/axp_test", root, root, ud, root);
+	CHECK(system(path) == 0);
+	CHECK(!TC_hasClock("miyoomini", ud, root)); // Plus, but no enable-rtc
+	snprintf(path, sizeof(path), "touch %s%s/enable-rtc", root, ud);
+	CHECK(system(path) == 0);
+	CHECK(TC_hasClock("miyoomini", ud, root));
+	snprintf(path, sizeof(path), "rm %s/customer/app/axp_test", root);
+	CHECK(system(path) == 0);
+	CHECK(!TC_hasClock("miyoomini", ud, root)); // enable-rtc on a Mini without a clock
+
+	snprintf(path, sizeof(path), "rm -rf %s", root);
+	CHECK(system(path) == 0);
+
+	TC_Config c, e;
+	TC_defaultConfig(&c);
+	TC_effectiveConfig(&c, 0, &e);
+	CHECK(e.daily_limit == 0 && e.play_limit == 20 && e.rest_time == 2);
+	CHECK(c.daily_limit == 100);
+	TC_effectiveConfig(&c, 1, &e);
+	CHECK(e.daily_limit == 100);
+}
+
 int main(void) {
 	test_defaults();
 	test_session_then_rest();
@@ -275,6 +308,7 @@ int main(void) {
 	test_start_new_day();
 	test_files();
 	test_format();
+	test_has_clock();
 	if (failures) { printf("%d check(s) failed\n", failures); return 1; }
 	printf("all tests passed\n");
 	return 0;
