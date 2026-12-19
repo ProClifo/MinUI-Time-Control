@@ -298,7 +298,9 @@ nextui_rep("minarch.c", '''	MSG_init();
 		return EXIT_SUCCESS;
 	}
 ''')
-nextui_rep("minarch.c", "\t\trun_frame();\n", "\t\trun_frame();\n\t\tTC_tick();\n")
+# after everything that might save this frame (eg. Easier Saving's Save Interval)
+nextui_rep("minarch.c", "\t\tif (show_menu) {\n\t\t\tPWR_updateFrequency(PWR_UPDATE_FREQ,1);",
+           "\t\tTC_tick();\n\t\tif (show_menu) {\n\t\t\tPWR_updateFrequency(PWR_UPDATE_FREQ,1);")
 nextui_rep("minarch.c", "\tPLAT_clearTurbo();\n\n\tMenu_quit();", "\tPLAT_clearTurbo();\n\n\tTC_saveNow();\n\tMenu_quit();")
 if os_name == "nextui":
     rep("makefile", "SOURCE = $(TARGET).c ma_cheats.c", "SOURCE = $(TARGET).c timecontrol.c ma_cheats.c")
