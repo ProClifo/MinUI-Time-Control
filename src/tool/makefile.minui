@@ -1,5 +1,5 @@
-# Builds timecontrol.elf inside MinUI's workspace (workspace/all/timecontrol),
-# the same way MinUI builds its Clock tool. Run by scripts/build.sh.
+# MinUI build of the Time Control tool: scripts/build.sh copies this folder
+# to workspace/all/timecontrol and runs make -f makefile.minui.
 
 ifeq (,$(PLATFORM))
 PLATFORM=$(UNION_PLATFORM)
@@ -35,4 +35,4 @@ clean:
 	rm -f $(PRODUCT)
 
 $(PREFIX)/include/msettings.h:
-	cd /root/workspace/$(PLATFORM)/libmsettings && make
+	cd ../../$(PLATFORM)/libmsettings && make
