@@ -1,37 +1,48 @@
 #!/bin/sh
-# Builds Time Control for the TrimUI Smart (MinUI platform "trimuismart")
-# using MinUI's own Docker toolchain, and packages it as a zip to copy onto
-# the SD card.
+# Builds Time Control and packages it as zips to unzip onto the SD card.
 #
-#   scripts/build.sh            build + package into dist/
+#   scripts/build.sh [target...]
 #
-# Needs: git, docker, curl, make, gcc, patch, python3. The first run builds the toolchain image, which takes
-# a long time (it compiles a full buildroot); later runs reuse it.
+# A target is <os>-<platform>:
+#   minui-trimuismart  TrimUI Smart, MinUI
+#   minui-miyoomini    Miyoo Mini / Mini Plus, MinUI
+#   nextui-tg5040      TrimUI Brick / Smart Pro, NextUI
+# Default: all of them. Output: dist/Time Control (MinUI).zip and/or
+# dist/Time Control (NextUI).zip, with Tools/<platform>/Time Control.pak for
+# each platform built.
+#
+# Each target is built from the OS's own source at a fixed release, with
+# Easier Saving's patch and then Time Control's changes applied, using the
+# OS's own Docker toolchain:
+#   MinUI:  github.com/shauninman/union-<platform>-toolchain (built locally)
+#   NextUI: ghcr.io/loveretro/<platform>-toolchain (arm64 image)
+#
+# Needs: git, docker, curl, make, gcc, patch, python3, zip.
 
 set -e
 
 MINUI_TAG="${MINUI_TAG:-v20251127-1}"
+NEXTUI_TAG="${NEXTUI_TAG:-v6.15.0}"
 # Easier Saving (https://github.com/ProClifo/NextUI-Easier-Saving) also
 # replaces minarch, and only one minarch can be in place, so Time Control's
 # minarch includes Easier Saving's changes too. They follow Easier Saving's
 # settings file; without it they are off and minarch behaves like stock.
+# Its release must be built for the same MinUI/NextUI releases as above.
 ES_REPO="${ES_REPO:-https://github.com/ProClifo/NextUI-Easier-Saving.git}"
 ES_REF="${ES_REF:-627793e712f5d0f6368ad2fcc61e440182f7fb6e}"
+# union-trimuismart-toolchain: its image has to be built specially, see below
 TOOLCHAIN_REF="${TOOLCHAIN_REF:-1e7d5c7079f6df8b723aa4543f4dff6bff330632}"
-IMAGE="trimuismart-toolchain"
-PLATFORM="trimuismart"
 
+TARGETS="${*:-minui-trimuismart minui-miyoomini nextui-tg5040}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="$ROOT/build"
 DIST="$ROOT/dist"
+STAGE="$BUILD/stage"
+PAK_NAME="Time Control.pak"
 mkdir -p "$BUILD" "$DIST"
+rm -rf "$STAGE"
 
-# 1. MinUI source at the release Time Control was written against, with
-#    Easier Saving's patch, then Time Control's changes, and the tool sources
-#    dropped into its workspace.
-if [ ! -d "$BUILD/MinUI" ]; then
-	git clone --depth 1 --branch "$MINUI_TAG" https://github.com/shauninman/MinUI.git "$BUILD/MinUI"
-fi
+# Easier Saving's source, for its patches
 if [ ! -d "$BUILD/EasierSaving" ]; then
 	git init -q "$BUILD/EasierSaving"
 	git -C "$BUILD/EasierSaving" remote add origin "$ES_REPO"
@@ -39,24 +50,14 @@ fi
 git -C "$BUILD/EasierSaving" fetch -q --depth 1 origin "$ES_REF"
 git -C "$BUILD/EasierSaving" checkout -q -f FETCH_HEAD
 
-cd "$BUILD/MinUI"
-git checkout -q -- .
-git apply --whitespace=nowarn "$BUILD/EasierSaving/patches/minui.patch"
-cp "$BUILD/EasierSaving/src/common/easiersaving.h" workspace/all/common/
-python3 "$ROOT/patches/apply-timecontrol.py" .
-cp "$ROOT/src/common/"timecontrol* workspace/all/minarch/
-mkdir -p workspace/all/timecontrol
-cp "$ROOT/src/tool/timecontrol_tool.c" "$ROOT/src/tool/makefile" workspace/all/timecontrol/
-cp "$ROOT/src/common/"timecontrol* workspace/all/timecontrol/
-echo "$MINUI_TAG+tc" > workspace/hash.txt
-
-# 2. Toolchain image (MinUI's union-trimuismart-toolchain)
+# MinUI's union-trimuismart-toolchain image
 #
 # Its Debian 9 base can no longer download over HTTPS (its wget fails the TLS
 # handshake with buildroot.org and other sites), so everything the toolchain
 # build needs is downloaded here on the host first and copied into the image.
-if ! docker image inspect "$IMAGE" > /dev/null 2>&1; then
-	TC="$BUILD/toolchain"
+trimuismart_image() {
+	IMAGE="$1"
+	TC="$BUILD/toolchains/trimuismart"
 	SUPPORT="$TC/support"
 	BUILDROOT="buildroot-2016.05"
 	if [ ! -d "$TC" ]; then
@@ -91,29 +92,71 @@ if ! docker image inspect "$IMAGE" > /dev/null 2>&1; then
 	grep -q '^mv ~/dl ./dl$' "$SUPPORT/build-toolchain.sh"
 
 	docker build -t "$IMAGE" "$TC"
-fi
+}
 
-# 3. Compile
-docker run --rm -v "$BUILD/MinUI/workspace":/root/workspace "$IMAGE" /bin/bash -c '
-	set -e
-	. ~/.bashrc
-	cd /root/workspace/'"$PLATFORM"'/libmsettings && make
-	cd /root/workspace/all/minarch && make
-	cd /root/workspace/all/timecontrol && make
-'
+for target in $TARGETS; do
+	os="${target%%-*}"
+	platform="${target#*-}"
+	case "$os" in
+		minui)  REPO=https://github.com/shauninman/MinUI.git; TAG="$MINUI_TAG" ;;
+		nextui) REPO=https://github.com/LoveRetro/NextUI.git; TAG="$NEXTUI_TAG" ;;
+		*) echo "unknown target $target" >&2; exit 1 ;;
+	esac
+	echo "== $target ($TAG)"
 
-# 4. Package: the zip mirrors the SD card layout
-STAGE="$BUILD/stage"
-PAK="$STAGE/Tools/$PLATFORM/Time Control.pak"
-rm -rf "$STAGE"
-mkdir -p "$PAK"
-cp "$ROOT/pak/Time Control.pak/"*.sh "$PAK/"
-cp "$BUILD/MinUI/workspace/all/minarch/build/$PLATFORM/minarch.elf" "$PAK/"
-cp "$BUILD/MinUI/workspace/all/timecontrol/build/$PLATFORM/timecontrol.elf" "$PAK/"
-chmod +x "$PAK/"*.sh "$PAK/"*.elf
-cp "$ROOT/README.md" "$STAGE/TimeControl-README.md"
+	# 1. Source at the release, with Easier Saving's patch, then Time
+	#    Control's changes and sources. One tree per target: minarch's
+	#    bundled dependencies don't rebuild cleanly across toolchains.
+	SRC="$BUILD/src-$os-$TAG"
+	if [ ! -d "$SRC" ]; then
+		git clone -q --depth 1 --branch "$TAG" "$REPO" "$SRC"
+	fi
+	WS="$BUILD/$target"
+	rm -rf "$WS"
+	cp -R "$SRC" "$WS"
+	git -C "$WS" apply --whitespace=nowarn "$BUILD/EasierSaving/patches/$os.patch"
+	cp "$BUILD/EasierSaving/src/common/easiersaving.h" "$WS/workspace/all/common/"
+	python3 "$ROOT/patches/apply-timecontrol.py" "$WS" "$os"
+	cp "$ROOT/src/common/"timecontrol.[ch] "$ROOT/src/minarch/tc_minarch.c" "$WS/workspace/all/minarch/"
+	mkdir -p "$WS/workspace/all/timecontrol"
+	cp "$ROOT/src/tool/timecontrol_tool.c" "$ROOT/src/tool/makefile.$os" "$ROOT/src/common/"timecontrol.[ch] "$WS/workspace/all/timecontrol/"
+	echo "$(git -C "$WS" rev-parse --short HEAD)+tc" > "$WS/workspace/hash.txt"
 
-ZIP="$DIST/TimeControl-$PLATFORM-minui-$MINUI_TAG.zip"
-rm -f "$ZIP"
-(cd "$STAGE" && zip -r -q "$ZIP" .)
-echo "Built $ZIP"
+	# 2. Toolchain image
+	if [ "$os" = "nextui" ]; then
+		IMAGE="ghcr.io/loveretro/$platform-toolchain:latest"
+		MAKE_LIBS="make -C ./$platform/libmsettings"
+	else
+		IMAGE="minui-$platform-toolchain"
+		# every platform lib, some platform.c need more than libmsettings
+		MAKE_LIBS="for lib in ./$platform/lib*/; do make -C \$lib || exit 1; done"
+		if ! docker image inspect "$IMAGE" > /dev/null 2>&1; then
+			if [ "$platform" = "trimuismart" ]; then
+				trimuismart_image "$IMAGE"
+			else
+				TC="$BUILD/toolchains/$platform"
+				[ -d "$TC" ] || git clone -q --depth 1 "https://github.com/shauninman/union-$platform-toolchain.git" "$TC"
+				docker build -t "$IMAGE" "$TC"
+			fi
+		fi
+	fi
+
+	# 3. Compile minarch and the tool
+	docker run --rm -v "$WS/workspace":/root/workspace \
+		-e PLATFORM="$platform" -e UNION_PLATFORM="$platform" \
+		"$IMAGE" /bin/bash -c ". ~/.bashrc && export PLATFORM=$platform UNION_PLATFORM=$platform && cd /root/workspace \
+			&& $MAKE_LIBS \
+			&& make -C ./all/minarch \
+			&& make -C ./all/timecontrol -f makefile.$os"
+
+	# 4. The pak, in the SD card's layout
+	PAK="$STAGE/$os/Tools/$platform/$PAK_NAME"
+	mkdir -p "$PAK"
+	cp "$ROOT/pak/$PAK_NAME/"*.sh "$PAK/"
+	cp "$WS/workspace/all/minarch/build/$platform/minarch.elf" "$PAK/"
+	cp "$WS/workspace/all/timecontrol/build/$platform/timecontrol.elf" "$PAK/"
+	echo "$os" > "$PAK/os.txt"
+	chmod +x "$PAK/"*.sh "$PAK/"*.elf
+done
+
+sh "$ROOT/scripts/package.sh" "$STAGE" "$DIST"

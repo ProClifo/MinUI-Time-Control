@@ -12,17 +12,27 @@ jobs:
       - uses: actions/checkout@v4
       - run: make test
 
+  # One job per device. Keep in sync with the targets in scripts/build.sh.
   build:
     needs: test
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: minui-trimuismart, runner: ubuntu-latest}
+          - {target: minui-miyoomini, runner: ubuntu-latest}
+          # NextUI's toolchain image is arm64
+          - {target: nextui-tg5040, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
     env:
       TOOLCHAIN_REF: 1e7d5c7079f6df8b723aa4543f4dff6bff330632
     steps:
       - uses: actions/checkout@v4
 
-      # Building the toolchain image compiles a whole buildroot, so keep it.
+      # The TrimUI Smart toolchain image compiles a whole buildroot, so keep it.
       - name: Restore toolchain image
+        if: matrix.target == 'minui-trimuismart'
         id: toolchain
         uses: actions/cache@v4
         with:
@@ -30,17 +40,48 @@ jobs:
           key: trimuismart-toolchain-${{ env.TOOLCHAIN_REF }}
 
       - name: Load toolchain image
-        if: steps.toolchain.outputs.cache-hit == 'true'
-        run: zstd -dc toolchain-image.tar.zst | docker load
+        if: matrix.target == 'minui-trimuismart' && steps.toolchain.outputs.cache-hit == 'true'
+        run: |
+          zstd -dc toolchain-image.tar.zst | docker load
+          # cached before it was renamed
+          docker image inspect minui-trimuismart-toolchain > /dev/null 2>&1 || docker tag trimuismart-toolchain minui-trimuismart-toolchain
 
-      - name: Build
-        run: scripts/build.sh
+      - name: Build ${{ matrix.target }}
+        run: scripts/build.sh ${{ matrix.target }}
 
       - name: Save toolchain image
-        if: steps.toolchain.outputs.cache-hit != 'true'
-        run: docker save trimuismart-toolchain | zstd -T0 -3 -o toolchain-image.tar.zst
+        if: matrix.target == 'minui-trimuismart' && steps.toolchain.outputs.cache-hit != 'true'
+        run: docker save minui-trimuismart-toolchain | zstd -T0 -3 -o toolchain-image.tar.zst
 
       - uses: actions/upload-artifact@v4
         with:
-          name: TimeControl-trimuismart
-          path: dist/*.zip
+          name: stage-${{ matrix.target }}
+          path: build/stage/
+
+  package:
+    needs: build
+    # package whatever built, one broken toolchain shouldn't hold back the others
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: stage-*
+          merge-multiple: true
+          path: stage/
+
+      - run: scripts/package.sh stage dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Time Control (MinUI)
+          path: dist/Time Control (MinUI).zip
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Time Control (NextUI)
+          path: dist/Time Control (NextUI).zip
+          if-no-files-found: ignore
