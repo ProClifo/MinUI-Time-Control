@@ -6,7 +6,7 @@ Play-time limits for [MinUI](https://github.com/shauninman/MinUI) on the
 | Limit | Default | What it does |
 |---|---|---|
 | **Play time** | 20 min | How long you can play in one go. When it runs out, the game is saved and closed and a break starts. |
-| **Break time** | 5 min | How long the break lasts. Games won't start until it is over. |
+| **Break time** | 2 min | How long the break lasts. Games won't start until it is over. |
 | **Daily time** | 100 min | Total play per day. When it is used up, games won't start until the next day. |
 
 All three can be changed (or turned **Off**) in the **Time Control** tool.

@@ -11,7 +11,7 @@
 
 // Defaults requested for the first release (minutes, 0 = no limit).
 #define TC_DEFAULT_PLAY_LIMIT   20 // consecutive play
-#define TC_DEFAULT_REST_TIME     5 // break after a full session
+#define TC_DEFAULT_REST_TIME     2 // break after a full session
 #define TC_DEFAULT_DAILY_LIMIT 100 // total per day
 
 // The countdown appears in the corner of the game when fewer than this many

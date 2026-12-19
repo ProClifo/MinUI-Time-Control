@@ -35,12 +35,13 @@ static void test_defaults(void) {
 	TC_Config c;
 	TC_defaultConfig(&c);
 	CHECK(c.play_limit == 20);
-	CHECK(c.rest_time == 5);
+	CHECK(c.rest_time == 2);
 	CHECK(c.daily_limit == 100);
 }
 
 static void test_session_then_rest(void) {
 	TC_Config c; TC_defaultConfig(&c);
+	c.rest_time = 5;
 	time_t now = noon(0);
 	TC_State s; TC_resetState(&s, now);
 	int left, reason;
@@ -221,7 +222,7 @@ static void test_files(void) {
 
 	TC_Config c;
 	CHECK(TC_loadConfig(dir, &c) == 0); // missing file = defaults
-	CHECK(c.play_limit == 20 && c.rest_time == 5 && c.daily_limit == 100);
+	CHECK(c.play_limit == 20 && c.rest_time == 2 && c.daily_limit == 100);
 
 	c.play_limit = 30; c.rest_time = 10; c.daily_limit = 90;
 	CHECK(TC_saveConfig(dir, &c));
@@ -247,7 +248,7 @@ static void test_files(void) {
 	CHECK(TC_loadConfig(dir, &d) == 1);
 	CHECK(d.play_limit == 0);
 	CHECK(d.daily_limit == 24 * 60);
-	CHECK(d.rest_time == 5);
+	CHECK(d.rest_time == 2);
 
 	snprintf(path, sizeof(path), "rm -rf %s", dir);
 	CHECK(system(path) == 0);
